@@ -379,7 +379,16 @@ def add_page(story, project, key, preview, meta, options):
         if x_unit or y_unit:
             text(f"X ({x_unit or 'unspecified'}) · Y ({y_unit or 'unspecified'})")
         def measures(values):
-            return "   ".join(f"{k} {number(v) if v is not None else '—'}" for k, v in values.items())
+            def display(key, value):
+                if value is None:
+                    return "—"
+                if key == "R²" and number(value) == "1":
+                    if value < 1:
+                        return str(value)
+                    if values.get("RMSE"):
+                        return "~1"
+                return number(value)
+            return "   ".join(f"{k} {display(k, v)}" for k, v in values.items())
         if kind == "discovery":
             text("Recommended model · " + (result["recommendation"] or "None"))
             for index, model in enumerate(result["ranked"], 1):
@@ -391,6 +400,8 @@ def add_page(story, project, key, preview, meta, options):
                          f"Phase {number(wave['phase'])} rad · Phase shift {number(wave['phase_shift'])} {xu}")
                     text(f"Period {number(wave['period'])} {xu} · Frequency {number(wave['frequency'])} cycles/{xu}")
                 text(measures(model["metrics"]))
+                if model.get("residual_note"):
+                    text(model["residual_note"])
                 for warning in model.get("warnings", []):
                     text("Caution: " + warning)
             for name, reason in result["unavailable"].items():

@@ -2,6 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { post } from './Projects'
 
 const fmt = n => n == null ? 'Undefined' : Number(n.toPrecision(5)).toString()
+const parameter = n => Number(n.toPrecision(7)).toString()
+function metric(model, key) {
+  const value = model.metrics[key]
+  if (key !== 'R²' || value == null || value < .9999) return fmt(value)
+  if (value === 1 && model.metrics.RMSE > 0) return '≈ 1'
+  return Number(value.toPrecision(9)) === 1 ? String(value) : Number(value.toPrecision(9)).toString()
+}
 const pairs = list => list.map(pair => '[' + pair.map(fmt).join(', ') + ']').join(' · ') || 'None'
 
 const hints = {
@@ -59,12 +66,12 @@ function ModelDetails({ model, system }) {
         ['Phase shift', wave.phase_shift, xUnit],
         ['Period', wave.period, xUnit],
         ['Frequency', wave.frequency, 'cycles/' + xUnit],
-      ].map(([label,value,unit]) => <span key={label}>{label} <b title={String(value)}>{fmt(value)}</b> {unit}</span>)
-        : model.coefficients.map((value,i) => <span key={i}>{labels[i]} <b>{value}</b></span>)}
+      ].map(([label,value,unit]) => <span key={label}>{label} <b title={String(value)}>{parameter(value)}</b> {unit}</span>)
+        : model.coefficients.map((value,i) => <span key={i}>{labels[i]} <b title={String(value)}>{parameter(value)}</b></span>)}
     </div>
     <div className="measures">{Object.entries(model.metrics).map(([key,value]) =>
       <div key={key}><span title={hints[key]}>{key}</span>
-        <strong title={value == null ? undefined : String(value)}>{fmt(value)}</strong></div>)}</div>
+        <strong title={value == null ? undefined : String(value)}>{metric(model,key)}</strong></div>)}</div>
   </>
 }
 
@@ -85,7 +92,8 @@ function ModelPicker({models, choose, busy}) {
     {families.map(name => <label key={name}>
       <input type="checkbox" aria-label={title(name)} checked={models.includes(name)} disabled={busy}
         onChange={() => choose(families.filter(m => m === name ? !models.includes(m) : models.includes(m)))}/>
-      <span><b>{title(name)}</b><br/><Equation text={'y = '+equations[name]}/></span>
+      <b>{title(name)}</b>
+      <Equation text={'y = '+equations[name]}/>
     </label>)}
     <div>
       <button disabled={busy || models.length === families.length} onClick={() => choose(families)}>Select All</button>
@@ -107,12 +115,13 @@ function Models({ result, system }) {
       <thead><tr><th>Rank / model</th>{metrics.map(k => <th key={k} title={hints[k]}>{k}</th>)}</tr></thead>
       <tbody>{ranked.map((m,i) => <tr key={m.name} className={m.name === recommendation ? 'best-model' : ''}>
         <td>{i+1}. {title(m.name)}</td>
-        {metrics.map(k => <td key={k} title={String(m.metrics[k] ?? 'Undefined')}>{fmt(m.metrics[k])}</td>)}
+        {metrics.map(k => <td key={k} title={String(m.metrics[k] ?? 'Undefined')}>{metric(m,k)}</td>)}
       </tr>)}</tbody>
     </table></div>}
     {ranked.map((model,i) => <article key={model.name} className="fit-detail">
       <b>{i+1}. {title(model.name)}</b>
       {model.warnings?.map(w => <p className="fit-warning" key={w}>{w}</p>)}
+      {model.residual_note && <small className="fit-info">{model.residual_note}</small>}
       <ModelDetails model={model} system={system}/>
     </article>)}
   </>

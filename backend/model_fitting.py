@@ -14,6 +14,7 @@ def errors(delta):
 
 
 MODELS = ("linear", "quadratic", "cubic", "exponential", "logarithmic", "power", "sinusoidal")
+PATTERN = "Residuals show a systematic pattern."
 
 
 def aicc(n, k, rmse):
@@ -223,7 +224,7 @@ def assess(item, x, y, baseline, y_resolution):
         # Ignore raster rounding ties only in the runs test.
         residuals = np.asarray(item["residuals"])[np.argsort(x)]
         if structured(residuals[abs(residuals) > y_resolution/2]):
-            warnings.append("Residuals show a systematic pattern.")
+            warnings.append(PATTERN)
     if not warnings:
         order = np.argsort(x)
         if not validates(item["name"], x[order], y[order]):
@@ -293,5 +294,21 @@ def discover(values, models=None, *, y_resolution=0.):
         return (model is not best, bool(model["warnings"]), not model["exact"],
                 score if score is not None else float("inf"), model["parameters"])
 
-    return dict(result, ranked=sorted(fitted, key=rank), recommendation=best and best["name"],
+    ranked = sorted(fitted, key=rank)
+    # Grade the advisory after selection so saved rankings remain reproducible.
+    # Runs become sensitive with dense sampling. Use practical display thresholds
+    # independent of sample count, with a peak guard for localized departures.
+    for model in ranked:
+        if PATTERN not in model["warnings"]:
+            continue
+        span = np.ptp(y)
+        rmse = model["metrics"]["RMSE"]
+        peak = max(map(abs, model["residuals"]))
+        if rmse <= max(.001 * span, y_resolution) and peak <= max(.005 * span, 2 * y_resolution):
+            model["warnings"].remove(PATTERN)
+            model["residual_note"] = (
+                f"Minor residual pattern (RMSE {rmse/span:.2%} of Y range). "
+                "Excluded from automatic recommendation.")
+
+    return dict(result, ranked=ranked, recommendation=best and best["name"],
                 note=note+" Errors use original Y units. A fit does not establish predictive accuracy.")
