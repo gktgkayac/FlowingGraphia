@@ -58,6 +58,32 @@ class Preferences(BaseModel):
     color: str = Field(pattern=r"^#[a-fA-F0-9]{6}$")
     x: FiniteFloat = Field(gt=0)
     y: FiniteFloat = Field(gt=0)
+    # Extended Engauge-parity defaults (optional for backwards compatibility)
+    curveColor: str = Field(default="#5b48a2", pattern=r"^#[a-fA-F0-9]{6}$")
+    curveStroke: int = Field(default=2, ge=1, le=8)
+    curvePattern: Literal["solid","dashed","dotted","dashdot"] = "solid"
+    curveKind: Literal["function","relation"] = "function"
+    coordMode: Literal["cartesian","floating","polar","bar"] = "cartesian"
+    scaleX: Literal["linear","log","date","dms"] = "linear"
+    scaleY: Literal["linear","log","date","dms"] = "linear"
+    angleUnit: Literal["deg","rad"] = "deg"
+    clockwise: bool = False
+    checkerColor: str = Field(default="#d97706", pattern=r"^#[a-fA-F0-9]{6}$")
+    checkerWidth: int = Field(default=2, ge=1, le=6)
+    snapTolerance: int = Field(default=8, ge=2, le=24)
+    defaultBackground: Literal["original","filtered","hidden"] = "original"
+    canvasSurface: Literal["grid","light","dark"] = "grid"
+    zoomStep: FiniteFloat = Field(default=1.2, ge=1.05, le=1.6)
+    delimiter: Literal[",",";","\t"," "] = ","
+    sampling: Literal["original","union","grid","interval"] = "original"
+    interpolation: Literal["linear","cubic"] = "linear"
+    headerUnits: bool = False
+    combined: bool = False
+    extrapolate: bool = False
+    missing: Literal["NaN","","null","NA"] = "NaN"
+    uiDensity: Literal["compact","default","comfortable"] = "default"
+    reduceMotion: bool = False
+    reportTheme: Literal["editorial","monochrome","technical"] = "editorial"
 
 
 class Overlay(BaseModel):

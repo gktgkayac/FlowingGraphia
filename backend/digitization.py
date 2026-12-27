@@ -79,6 +79,11 @@ class Edit(BaseModel):
     changes: dict = {}
     marker: Marker = "circle"
     size: int = Field(default=10, ge=4, le=20)
+    stroke: int | None = Field(default=None, ge=1, le=6)
+    kind: Literal["function", "relation"] | None = None
+    dashed: bool | None = None
+    pattern: Literal["normal", "dot", "dash-dot"] | None = None
+    color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
     system: str = ""
     paths: list[list[Pixel]] = Field(default_factory=list, max_length=MAX_POINTS)
     replace_id: str | None = None
@@ -196,8 +201,17 @@ def apply_edit(drawing, request):
         n = len(curves) + 1
         while any(c.name == f"Curve {n}" for c in curves):
             n += 1
-        curves.append(Curve(name=f"Curve {n}", system=request.system, marker=request.marker, size=request.size,
-                            color=COLORS[len(curves) % len(COLORS)]))
+        curves.append(Curve(
+            name=f"Curve {n}",
+            system=request.system,
+            marker=request.marker,
+            size=request.size,
+            color=request.color or COLORS[len(curves) % len(COLORS)],
+            stroke=request.stroke if request.stroke is not None else 2,
+            kind=request.kind or "relation",
+            dashed=request.dashed if request.dashed is not None else False,
+            pattern=request.pattern or "normal",
+        ))
         drawing.active = len(curves) - 1
         return []
     if action == "select":

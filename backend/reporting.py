@@ -11,7 +11,7 @@ from matplotlib.ticker import FuncFormatter
 import numpy as np
 from PIL import Image as Raster
 from pydantic import BaseModel, Field
-from reportlab.lib.pagesizes import A4
+from reportlab.lib.pagesizes import A4, landscape
 from reportlab.platypus import SimpleDocTemplate, Image, PageBreak, KeepTogether, CondPageBreak
 
 from .analysis import Analysis, analyze
@@ -20,7 +20,8 @@ from .processing import read_preview
 from .projects import validate_project
 from .report_style import (
     ACCENTS, BLUE, ITALIC, LILAC, MUTED, PEACH, PLOT_STYLE, ROSE, SAGE, SERIF, WIDTH,
-    SectionTitle, card, clean, decorate, insight_pair, metrics, paragraph, table,
+    SectionTitle, card, clean, decorate, insight_pair, make_decorator, metrics, paragraph,
+    table, theme_accent,
 )
 
 Section = Literal["overview", "image", "calibration", "methods", "smart", "graphs", "stats",
@@ -40,11 +41,17 @@ class ReportOptions(BaseModel):
     precision: int = Field(default=8, ge=1, le=17)
     full: bool = False
     units: dict[str, tuple[str, str]] = {}
+    theme: Literal["editorial", "monochrome", "technical"] = "editorial"
+    orientation: Literal["portrait", "landscape"] = "portrait"
+    watermark: bool = False
+    keyFindings: bool = False
 
 
-def source_image(preview):
+def source_image(preview, grayscale=False):
     with Raster.fromarray(read_preview(preview)) as image:
         image.thumbnail((1800, 1800), Raster.Resampling.LANCZOS)
+        if grayscale:
+            image = image.convert("L")
         factor = min((WIDTH-24) / image.width, 410 / image.height)
         stream = BytesIO()
         image.save(stream, format="PNG")
@@ -84,7 +91,7 @@ def axis_labels(system, units):
                                           for s, u in zip((system.sx, system.sy), units)])]
 
 
-def plot(system, series, units):
+def plot(system, series, units, theme="editorial"):
     polar = system.mode == "polar"
     labels = axis_labels(system, units)
     with rc_context(PLOT_STYLE):
@@ -115,7 +122,12 @@ def plot(system, series, units):
                     return (np.deg2rad(b) if system.unit == "deg" else b), a
                 return a / 86400 if system.sx == "date" else a, b / 86400 if system.sy == "date" else b
 
-            strokes = (LILAC, ROSE, BLUE)
+            if theme == "monochrome":
+                strokes = (("#E5E7EB", "#111315", "#111315"), ("#D1D5DB", "#374151", "#4B5563"), ("#F3F4F6", "#6B7280", "#6B7280"))
+            elif theme == "technical":
+                strokes = (("#E0F2FE", "#0369A1", "#0284C7"), ("#E2E8F0", "#0F172A", "#0F172A"), ("#CCFBF1", "#0F766E", "#0D9488"))
+            else:
+                strokes = (LILAC, ROSE, BLUE)
             for index, (curve, result, preview) in enumerate(series):
                 tint, edge, stroke = strokes[index]
                 marker = dict(marker={"circle": "o", "diamond": "D", "square": "s", "triangle":"^", "cross":"X", "plus":"P"}[curve.marker],
@@ -231,20 +243,32 @@ def add_page(story, project, key, preview, meta, options):
         return tuple(clean(u)[:28] for u in options.units.get(system.id, (system.xUnit, system.yUnit)))
 
     section_number = 0
-    accent = LILAC
+    accent = theme_accent("overview", options.theme)
+    chunks: dict[str, list] = {}
+    active_story = story
+
+    class StoryProxy:
+        def append(self, item):
+            active_story.append(item)
+        def extend(self, items):
+            active_story.extend(items)
+
+    story_out = story
+    story = StoryProxy()
 
     def heading(key, label, reserve=120):
-        nonlocal section_number, accent
+        nonlocal section_number, accent, active_story
         section_number += 1
-        accent = ACCENTS[key]
-        story.extend([CondPageBreak(reserve), SectionTitle(section_number, label, accent)])
+        accent = theme_accent(key, options.theme)
+        active_story = chunks.setdefault(key, [])
+        active_story.extend([CondPageBreak(reserve), SectionTitle(section_number, label, accent, options.theme)])
 
     def text(message):
         story.append(paragraph(message))
 
     def rows(headers, data, widths):
         if data:
-            story.append(table(headers, data, widths, accent))
+            story.append(table(headers, data, widths, accent, theme=options.theme))
         else:
             text("No curves selected on this page.")
 
@@ -253,12 +277,12 @@ def add_page(story, project, key, preview, meta, options):
         text(f"{project.name}  ·  {meta['format']}  ·  {meta['width']} × {meta['height']} pixels")
         story.append(metrics([("Coordinate systems", len(systems), LILAC),
                               ("Selected curves", len(curves), SAGE),
-                              ("Stored points", sum(len(c.points) for c in curves), PEACH)]))
+                              ("Stored points", sum(len(c.points) for c in curves), PEACH)], options.theme))
         rows(["Curve", "Coordinate system", "Points"], [
             (c.name, systems[c.system].name if c.system in systems else "Unavailable", len(c.points))
             for c in curves], [200, 205, 85])
     if "image" in sections:
-        graphic = source_image(preview)
+        graphic = source_image(preview, grayscale=(options.theme == "monochrome"))
         heading("image", "Original image", graphic.drawHeight + 68)
         story.append(card(graphic))
     if "calibration" in sections:
@@ -311,7 +335,7 @@ def add_page(story, project, key, preview, meta, options):
             group = [results[c.id] for c in curves if c.system == system.id and isinstance(results[c.id], tuple)]
             for i in range(0, len(group), 3):
                 try:
-                    graphic = plot(system, group[i:i+3], units(system))
+                    graphic = plot(system, group[i:i+3], units(system), options.theme)
                     story.append(KeepTogether([paragraph(system.name, 10, True, accent[1]), card(graphic)]))
                 except (ArithmeticError, ValueError, RuntimeError):
                     text(f"{system.name} · Graph unavailable for this axis range.")
@@ -351,11 +375,11 @@ def add_page(story, project, key, preview, meta, options):
             if key_name == "stats" and not derived and "Y mean" in measures:
                 highlights = ("Y min", "Y mean", "Y max")
                 story.append(metrics([(k, original["stats"][k], tint)
-                                      for k, tint in zip(highlights, (BLUE, LILAC, ROSE))]))
+                                      for k, tint in zip(highlights, (BLUE, LILAC, ROSE))], options.theme))
                 measures = [k for k in measures if k not in highlights]
             if measures and key_name == "analysis" and not derived:
                 story.append(metrics([(k, original["stats"][k], tint)
-                                      for k, tint in zip(measures, (SAGE, PEACH, BLUE))]))
+                                      for k, tint in zip(measures, (SAGE, PEACH, BLUE))], options.theme))
             elif measures:
                 rows(["Measure", "Stored points"] + (["Preview"] if derived else []),
                      [[k, original["stats"].get(k, "—")] + ([derived.get(k, "—")] if derived else [])
@@ -450,7 +474,8 @@ def add_page(story, project, key, preview, meta, options):
             for start in range(0, len(data), 300):
                 story.append(table(["Point", "Pixel X", "Pixel Y", *labels], data[start:start+300],
                                    [52, 104, 104, 115, 115] if calibrated else [80, 205, 205],
-                                   accent, curve.name if options.full and count > 25 else None, compact=True))
+                                   accent, curve.name if options.full and count > 25 else None, compact=True,
+                                   theme=options.theme))
     if "history" in sections:
         heading("history", "Processing history", 140)
         text("Up to 50 recorded operations per surviving curve, in order. Earlier sessions may have no records.")
@@ -466,20 +491,55 @@ def add_page(story, project, key, preview, meta, options):
         if any(c.breaks for c in curves):
             text("Disconnected paths are kept separate. Gaps do not contribute to length.")
 
+    # Emit sections in the exact order chosen by the user and renumber cleanly.
+    ordered_num = 0
+    seen_keys = set()
+    for sec_key in options.sections:
+        if sec_key in seen_keys or sec_key not in chunks:
+            continue
+        seen_keys.add(sec_key)
+        ordered_num += 1
+        for flowable in chunks[sec_key]:
+            if isinstance(flowable, SectionTitle):
+                flowable.number = ordered_num
+            story_out.append(flowable)
+
 
 def generate_pdf(raw, options):
     if not options.title.strip():
         raise ValueError("Enter a report title.")
-    story = [paragraph(options.title, 25, face=SERIF)]
+    is_mono = options.theme == "monochrome"
+    is_tech = options.theme == "technical"
+    author_color = "#3A3F45" if is_mono else "#0284C7" if is_tech else SAGE[1]
+    title_color = "#111315" if is_mono else "#0F172A" if is_tech else "#37364B"
+    title_face = "GraphiaBold" if is_tech else SERIF
+    title_align = 1 if is_mono else 0
+    story = [paragraph(options.title, 24 if is_tech else 25, bold=is_tech, color=title_color, face=title_face, align=title_align)]
     if options.author.strip():
-        story.append(paragraph(options.author, 11, color=SAGE[1], face=ITALIC))
+        story.append(paragraph(options.author, 11, color=author_color, face=ITALIC, align=title_align))
     if options.description.strip():
-        story.append(paragraph(options.description, 10, color=MUTED))
+        story.append(paragraph(options.description, 10, color=MUTED, align=title_align))
     included = set()
 
     def render(project, key, preview, meta):
         if key not in options.pages:
             return
+        if not included and options.keyFindings:
+            page_obj = project.pages[key]
+            sel_ids = set(options.pages[key])
+            sel_curves = [c for c in page_obj.drawing.curves if c.id in sel_ids]
+            total_pts = sum(len(c.points) for c in sel_curves)
+            calibrated = any(len(s.points) >= 2 for s in page_obj.systems)
+            densest = max(sel_curves, key=lambda c: len(c.points), default=None)
+            findings = [
+                f"{len(sel_curves)} curve(s) digitized totaling {total_pts} points"
+                + (f" — densest series: {densest.name} ({len(densest.points)} pts)." if densest else "."),
+                "Coordinate axes are calibrated for physical data units." if calibrated else "Coordinate axes are not yet calibrated (pixel values shown).",
+                f"Compiled across {len(options.sections)} sections at {options.precision} significant digits.",
+            ]
+            story.append(paragraph("Key Findings", 10.5, True, author_color, True))
+            for line in findings:
+                story.append(paragraph("•  " + line, 9, color=MUTED, after=3))
         if included:
             story.append(PageBreak())
         included.add(key)
@@ -488,8 +548,10 @@ def generate_pdf(raw, options):
     validate_project(raw, on_page=render)
     if included != set(options.pages):
         raise ValueError("The selected source page is unavailable.")
+    page_decorator = make_decorator(options.theme, watermark=options.watermark)
+    size = landscape(A4) if options.orientation == "landscape" else A4
     with BytesIO() as output:
-        document = SimpleDocTemplate(output, pagesize=A4, leftMargin=46, rightMargin=46,
+        document = SimpleDocTemplate(output, pagesize=size, leftMargin=46, rightMargin=46,
                                      topMargin=69, bottomMargin=52, pageCompression=1)
-        document.build(story, onFirstPage=decorate, onLaterPages=decorate)
+        document.build(story, onFirstPage=page_decorator, onLaterPages=page_decorator)
         return output.getvalue()

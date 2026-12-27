@@ -40,9 +40,10 @@ def clean(value):
     return re.sub(r"(?i)(?:[a-z]:[\\/]|\\\\|file:/{2,}|/(?:users|home|var|tmp)/).*", "[path omitted]", text)
 
 
-def paragraph(text, size=9, bold=False, color=INK, heading=False, *, face=None, after=None):
+def paragraph(text, size=9, bold=False, color=INK, heading=False, *, face=None, after=None, align=0):
     style = ParagraphStyle("body", fontName=face or (BOLD if bold else SANS),
                            fontSize=size, leading=size*1.36, textColor=HexColor(color),
+                           alignment=align,
                            spaceBefore=7 if heading else 0,
                            spaceAfter=after if after is not None else (6 if size >= 9 else 0))
     return Paragraph(escape(clean(text)), style)
@@ -94,26 +95,183 @@ def decorate(canvas, doc):
     canvas.restoreState()
 
 
+MONO_ACCENT = ("#ECEEEF", "#1B1F24", "#2B3137")
+TECH_ACCENT = ("#E2EBF6", "#0F2942", "#0284C7")
+
+
+def theme_accent(key, theme="editorial"):
+    if theme == "monochrome":
+        return MONO_ACCENT
+    if theme == "technical":
+        return TECH_ACCENT
+    return ACCENTS[key]
+
+
+def draw_watermark(canvas, w, h):
+    canvas.saveState()
+    canvas.translate(w / 2, h / 2)
+    canvas.rotate(36)
+    canvas.setFillColor(HexColor("#64748B"))
+    canvas.setFillAlpha(0.09)
+    canvas.setFont(BOLD, 88)
+    canvas.drawCentredString(0, -28, "DRAFT")
+    canvas.restoreState()
+
+
+def make_decorator(theme="editorial", watermark=False):
+    if theme == "editorial" and not watermark:
+        return decorate
+
+    def render(canvas, doc):
+        if theme == "editorial":
+            decorate(canvas, doc)
+            if watermark:
+                draw_watermark(canvas, *doc.pagesize)
+            return
+        canvas.saveState()
+        canvas.setTitle("Flowing Graphia report")
+        canvas.setAuthor("")
+        w, h = doc.pagesize
+        canvas.setFillColor(HexColor(PAPER))
+        canvas.rect(0, 0, w, h, stroke=0, fill=1)
+        if theme == "monochrome":
+            # Classic IEEE / Nature Academic Journal: crisp double rules, centered header, zero color
+            canvas.setStrokeColor(HexColor("#111315"))
+            canvas.setLineWidth(1.6)
+            canvas.line(46, h - 42, w - 46, h - 42)
+            canvas.setLineWidth(0.5)
+            canvas.line(46, h - 46, w - 46, h - 46)
+            canvas.setFillColor(HexColor("#111315"))
+            canvas.setFont(SERIF, 11)
+            canvas.drawCentredString(w / 2, h - 34, "FLOWING GRAPHIA  —  SCIENTIFIC DIGITIZATION REPORT")
+            canvas.setStrokeColor(HexColor("#111315"))
+            canvas.setLineWidth(0.75)
+            canvas.line(46, 38, w - 46, 38)
+            canvas.setFont(ITALIC, 8.5)
+            canvas.setFillColor(HexColor("#3A3F45"))
+            canvas.drawString(46, 25, "Academic Print Edition")
+            canvas.setFont(SERIF, 9)
+            canvas.setFillColor(HexColor("#111315"))
+            canvas.drawCentredString(w / 2, 25, f"— {doc.page} —")
+        else:
+            # Technical Engineering Spec: full-bleed dark navy header band + left cyan rail + blueprint grid border
+            canvas.setFillColor(HexColor("#0F172A"))
+            canvas.rect(0, h - 56, w, 56, stroke=0, fill=1)
+            canvas.setFillColor(HexColor("#38BDF8"))
+            canvas.rect(0, h - 59, w, 3, stroke=0, fill=1)
+            # Left engineering rail
+            canvas.setFillColor(HexColor("#E2EBF6"))
+            canvas.rect(0, 0, 14, h - 59, stroke=0, fill=1)
+            canvas.setFillColor(HexColor("#0284C7"))
+            canvas.rect(14, 0, 1.5, h - 59, stroke=0, fill=1)
+            # Header text on navy banner
+            canvas.setFillColor(HexColor("#FFFFFF"))
+            canvas.setFont(BOLD, 13)
+            canvas.drawString(46, h - 31, "FLOWING GRAPHIA")
+            canvas.setFont(SANS, 7.5)
+            canvas.setFillColor(HexColor("#94A3B8"))
+            canvas.drawString(46, h - 44, "ENGINEERING SPECIFICATION & CALIBRATED DATA SHEET")
+            rounded(canvas, w - 128, h - 42, 82, 20, "#1E293B", 4)
+            canvas.setFont(BOLD, 8)
+            canvas.setFillColor(HexColor("#38BDF8"))
+            canvas.drawCentredString(w - 87, h - 35, f"DOC · P.{doc.page:02}")
+            # Technical footer
+            canvas.setStrokeColor(HexColor("#CBD5E1"))
+            canvas.setLineWidth(0.75)
+            canvas.line(46, 38, w - 46, 38)
+            canvas.setFont(SANS, 7.5)
+            canvas.setFillColor(HexColor("#475569"))
+            canvas.drawString(46, 25, "TECHNICAL SLATE EDITION  ·  CALIBRATED OUTPUT")
+            canvas.setFont(BOLD, 8)
+            canvas.setFillColor(HexColor("#0F172A"))
+            canvas.drawRightString(w - 46, 25, f"SHEET {doc.page:02}")
+        canvas.restoreState()
+        if watermark:
+            draw_watermark(canvas, w, h)
+
+    return render
+
+
+ROMAN = ("I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV")
+
+
 class SectionTitle(Flowable):
-    def __init__(self, number, label, accent):
+    def __init__(self, number, label, accent, theme="editorial"):
         super().__init__()
         self.width, self.height = WIDTH, 39
-        self.number, self.label, self.accent = number, label, accent
+        self.number, self.label, self.accent, self.theme = number, label, accent, theme
 
     def draw(self):
         c = self.canv
-        rounded(c, 0, 8, 43, 23, self.accent[0])
-        c.setFillColor(HexColor(self.accent[1]))
-        c.setFont(BOLD, 10)
-        c.drawCentredString(21.5, 16, f"{self.number:02}")
-        c.setFont(SERIF, 15)
-        c.setFillColor(HexColor(INK))
-        c.drawString(53, 14, self.label)
+        if self.theme == "monochrome":
+            num = ROMAN[self.number - 1] if 1 <= self.number <= len(ROMAN) else str(self.number)
+            c.setFillColor(HexColor("#111315"))
+            c.setFont(SERIF, 13.5)
+            c.drawString(0, 14, f"{num}.  {self.label.upper()}")
+            c.setStrokeColor(HexColor("#111315"))
+            c.setLineWidth(0.9)
+            c.line(0, 7, self.width, 7)
+        elif self.theme == "technical":
+            rounded(c, 0, 9, 34, 21, "#0F172A", 3)
+            c.setFillColor(HexColor("#38BDF8"))
+            c.setFont(BOLD, 9.5)
+            c.drawCentredString(17, 16, f"{self.number:02}")
+            c.setFont(BOLD, 12.5)
+            c.setFillColor(HexColor("#0F172A"))
+            title = self.label.upper()
+            c.drawString(43, 15, title)
+            tw = pdfmetrics.stringWidth(title, BOLD, 12.5)
+            c.setStrokeColor(HexColor("#CBD5E1"))
+            c.setLineWidth(0.9)
+            if 52 + tw < self.width:
+                c.line(52 + tw, 19, self.width, 19)
+        else:
+            rounded(c, 0, 8, 43, 23, self.accent[0])
+            c.setFillColor(HexColor(self.accent[1]))
+            c.setFont(BOLD, 10)
+            c.drawCentredString(21.5, 16, f"{self.number:02}")
+            c.setFont(SERIF, 15)
+            c.setFillColor(HexColor(INK))
+            c.drawString(53, 14, self.label)
 
 
-def table(headers, rows, widths, accent, caption=None, *, compact=False):
+def table(headers, rows, widths, accent, caption=None, *, compact=False, theme="editorial"):
     padding = 2 if compact else 3.5
     header_pad = 4 if compact else 6
+    if theme == "monochrome":
+        style = [
+            ("BACKGROUND", (0, 0), (-1, -1), HexColor("#FFFFFF")),
+            ("LINEABOVE", (0, 0), (-1, 0), 1.2, HexColor("#111315")),
+            ("LINEBELOW", (0, 0), (-1, 0), 0.75, HexColor("#111315")),
+            ("LINEBELOW", (0, -1), (-1, -1), 1.2, HexColor("#111315")),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 7), ("RIGHTPADDING", (0, 0), (-1, -1), 7),
+            ("TOPPADDING", (0, 0), (-1, -1), padding), ("BOTTOMPADDING", (0, 0), (-1, -1), padding),
+            ("TOPPADDING", (0, 0), (-1, 0), header_pad), ("BOTTOMPADDING", (0, 0), (-1, 0), header_pad),
+        ]
+        cells = [[paragraph(h, 8, True, "#111315", face=SERIF) for h in headers]]
+        if caption:
+            cells.insert(0, [paragraph(caption, 8.5, True, "#111315", face=SERIF)] + [""] * (len(headers)-1))
+            style.extend([("SPAN", (0, 0), (-1, 0)), ("LINEBELOW", (0, 1), (-1, 1), 0.75, HexColor("#111315"))])
+        cells.extend([paragraph(v, 8, color="#111315") for v in row] for row in rows)
+        return LongTable(cells, colWidths=widths, repeatRows=2 if caption else 1, style=style, spaceAfter=GAP)
+    if theme == "technical":
+        style = [
+            ("BACKGROUND", (0, 0), (-1, 0), HexColor("#0F172A")),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [HexColor("#FFFFFF"), HexColor("#F1F5F9")]),
+            ("GRID", (0, 1), (-1, -1), 0.35, HexColor("#CBD5E1")),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 8), ("RIGHTPADDING", (0, 0), (-1, -1), 7),
+            ("TOPPADDING", (0, 0), (-1, -1), padding), ("BOTTOMPADDING", (0, 0), (-1, -1), padding),
+            ("TOPPADDING", (0, 0), (-1, 0), header_pad), ("BOTTOMPADDING", (0, 0), (-1, 0), header_pad),
+        ]
+        cells = [[paragraph(h, 8, True, "#FFFFFF") for h in headers]]
+        if caption:
+            cells.insert(0, [paragraph(caption, 8, True, "#38BDF8")] + [""] * (len(headers)-1))
+            style.extend([("SPAN", (0, 0), (-1, 0)), ("BACKGROUND", (0, 1), (-1, 1), HexColor("#0F172A"))])
+        cells.extend([paragraph(v, 8, color="#0F172A") for v in row] for row in rows)
+        return LongTable(cells, colWidths=widths, repeatRows=2 if caption else 1, style=style,
+                         cornerRadii=[3]*4, spaceAfter=GAP)
     style = [
         ("BACKGROUND", (0, 0), (-1, 0), HexColor(accent[0])),
         ("ROWBACKGROUNDS", (0, 1), (-1, -1), [HexColor("#FFFFFF"), HexColor("#F5F4F1")]),
@@ -152,11 +310,33 @@ def strip(items, build):
                  spaceAfter=GAP)
 
 
-def metrics(items):
+def metrics(items, theme="editorial"):
     def tile(item, width):
         name, value, accent = item
         value = clean(value)
-        size = min(17, (width-22) / max(.1, pdfmetrics.stringWidth(value, SERIF, 1)))
+        face = BOLD if theme == "technical" else SERIF
+        size = min(17, (width-22) / max(.1, pdfmetrics.stringWidth(value, face, 1)))
+        if theme == "monochrome":
+            style = [
+                ("BACKGROUND", (0, 0), (-1, -1), HexColor("#FFFFFF")),
+                ("BOX", (0, 0), (-1, -1), 0.9, HexColor("#111315")),
+                ("LEFTPADDING", (0, 0), (-1, -1), 10), ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+                ("TOPPADDING", (0, 0), (-1, -1), 9), ("BOTTOMPADDING", (0, 0), (-1, -1), 9),
+            ]
+            return Table([[[paragraph(name.upper(), 7.5, True, "#3A3F45", after=3),
+                            paragraph(value, max(9, size), color="#111315", face=SERIF, after=0)]]],
+                         colWidths=[width], style=style)
+        if theme == "technical":
+            style = [
+                ("BACKGROUND", (0, 0), (-1, -1), HexColor("#F8FAFC")),
+                ("BOX", (0, 0), (-1, -1), 0.6, HexColor("#CBD5E1")),
+                ("LINEABOVE", (0, 0), (-1, 0), 2.4, HexColor("#0284C7")),
+                ("LEFTPADDING", (0, 0), (-1, -1), 10), ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+                ("TOPPADDING", (0, 0), (-1, -1), 9), ("BOTTOMPADDING", (0, 0), (-1, -1), 9),
+            ]
+            return Table([[[paragraph(name.upper(), 7.5, True, "#0284C7", after=3),
+                            paragraph(value, max(9, size), bold=True, color="#0F172A", face=BOLD, after=0)]]],
+                         colWidths=[width], style=style, cornerRadii=[3]*4)
         return card([paragraph(name, 8, True, accent[1], after=3),
                      paragraph(value, max(9, size), color=INK, face=SERIF, after=0)],
                     width, accent[0], 10)

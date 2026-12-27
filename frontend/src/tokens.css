@@ -1,0 +1,161 @@
+/* Flowing Graphia — Unified 6-Theme Design System Tokens */
+:root {
+  --fg-bg: #f5f5f1;
+  --fg-desk: #eae9e3;
+  --fg-surface: #ffffff;
+  --fg-surface-alt: #f0f0ea;
+  --fg-stage: #f9f9f6;
+  --fg-border: #e3e2dc;
+  --fg-border-strong: #c8c6bc;
+  --fg-ink: #14161f;
+  --fg-muted: #5c6070;
+  --fg-accent: #4c3b99;
+  --fg-accent-2: #0ea5e9;
+  --fg-accent-hover: #3b2c7d;
+  --fg-accent-soft: #efecfa;
+  --fg-accent-ink: #ffffff;
+  --fg-ok: #15803d;
+  --fg-ok-soft: #dcfce7;
+  --fg-warn: #b45309;
+  --fg-warn-soft: #fef3c7;
+  --fg-danger-bg: #fff1f3;
+  --fg-danger-border: #f1c0ca;
+  --fg-danger-ink: #9f1239;
+  --fg-glass: rgba(255, 255, 255, 0.88);
+  --fg-shadow: 0 1px 2px rgba(20, 22, 31, 0.04), 0 8px 24px rgba(20, 22, 31, 0.045);
+  --fg-shadow-lg: 0 12px 36px rgba(20, 22, 31, 0.12);
+}
+
+:root[data-theme="sage"] {
+  --fg-bg: #f2f5f0;
+  --fg-desk: #e5ece2;
+  --fg-surface: #fcfdf9;
+  --fg-surface-alt: #e7ede4;
+  --fg-stage: #f6f9f4;
+  --fg-border: #d6dfd2;
+  --fg-border-strong: #b8c6b2;
+  --fg-ink: #162119;
+  --fg-muted: #4f6154;
+  --fg-accent: #2c6e49;
+  --fg-accent-2: #14b8a6;
+  --fg-accent-hover: #205437;
+  --fg-accent-soft: #e3f1e8;
+  --fg-accent-ink: #ffffff;
+  --fg-glass: rgba(252, 253, 249, 0.9);
+}
+
+:root[data-theme="obsidian"] {
+  --fg-bg: #0d1017;
+  --fg-desk: #080a10;
+  --fg-surface: #141824;
+  --fg-surface-alt: #1b2131;
+  --fg-stage: #0f131d;
+  --fg-border: #242a3d;
+  --fg-border-strong: #37405c;
+  --fg-ink: #eef0f8;
+  --fg-muted: #98a1ba;
+  --fg-accent: #8b7cf6;
+  --fg-accent-2: #38bdf8;
+  --fg-accent-hover: #a295fa;
+  --fg-accent-soft: rgba(139, 124, 246, 0.16);
+  --fg-accent-ink: #0b0d14;
+  --fg-ok: #4ade80;
+  --fg-ok-soft: rgba(74, 222, 128, 0.14);
+  --fg-warn: #fbbf24;
+  --fg-warn-soft: rgba(251, 191, 36, 0.14);
+  --fg-danger-bg: rgba(244, 63, 94, 0.12);
+  --fg-danger-border: rgba(244, 63, 94, 0.34);
+  --fg-danger-ink: #fda4af;
+  --fg-glass: rgba(20, 24, 36, 0.88);
+  --fg-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
+  --fg-shadow-lg: 0 20px 54px rgba(0, 0, 0, 0.48);
+}
+
+:root[data-theme="forest"] {
+  --fg-bg: #0b1310;
+  --fg-desk: #070d0a;
+  --fg-surface: #111d18;
+  --fg-surface-alt: #172821;
+  --fg-stage: #0d1713;
+  --fg-border: #20362d;
+  --fg-border-strong: #315244;
+  --fg-ink: #e8f3ee;
+  --fg-muted: #8ea99d;
+  --fg-accent: #34d399;
+  --fg-accent-2: #2dd4bf;
+  --fg-accent-hover: #4fe2ad;
+  --fg-accent-soft: rgba(52, 211, 153, 0.15);
+  --fg-accent-ink: #07140e;
+  --fg-ok: #4ade80;
+  --fg-ok-soft: rgba(74, 222, 128, 0.14);
+  --fg-warn: #fbbf24;
+  --fg-warn-soft: rgba(251, 191, 36, 0.14);
+  --fg-danger-bg: rgba(244, 63, 94, 0.12);
+  --fg-danger-border: rgba(244, 63, 94, 0.34);
+  --fg-danger-ink: #fda4af;
+  --fg-glass: rgba(17, 29, 24, 0.9);
+  --fg-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
+  --fg-shadow-lg: 0 20px 54px rgba(0, 0, 0, 0.5);
+}
+
+:root[data-theme="espresso"] {
+  --fg-bg: #15110e;
+  --fg-desk: #0f0c0a;
+  --fg-surface: #1f1915;
+  --fg-surface-alt: #2a221c;
+  --fg-stage: #191410;
+  --fg-border: #362c24;
+  --fg-border-strong: #4f4135;
+  --fg-ink: #f5ede6;
+  --fg-muted: #b09d8f;
+  --fg-accent: #e09f5a;
+  --fg-accent-2: #f472b6;
+  --fg-accent-hover: #ebb477;
+  --fg-accent-soft: rgba(224, 159, 90, 0.16);
+  --fg-accent-ink: #17100b;
+  --fg-ok: #4ade80;
+  --fg-ok-soft: rgba(74, 222, 128, 0.14);
+  --fg-warn: #fbbf24;
+  --fg-warn-soft: rgba(251, 191, 36, 0.15);
+  --fg-danger-bg: rgba(248, 113, 113, 0.12);
+  --fg-danger-border: rgba(248, 113, 113, 0.34);
+  --fg-danger-ink: #fca5a5;
+  --fg-glass: rgba(31, 25, 21, 0.9);
+  --fg-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
+  --fg-shadow-lg: 0 20px 54px rgba(0, 0, 0, 0.52);
+}
+
+:root[data-theme="amoled"] {
+  --fg-bg: #000000;
+  --fg-desk: #050507;
+  --fg-surface: #0a0a0e;
+  --fg-surface-alt: #14141b;
+  --fg-stage: #050508;
+  --fg-border: #20202b;
+  --fg-border-strong: #353547;
+  --fg-ink: #f4f4f8;
+  --fg-muted: #9393a8;
+  --fg-accent: #38bdf8;
+  --fg-accent-2: #818cf8;
+  --fg-accent-hover: #5ccbfa;
+  --fg-accent-soft: rgba(56, 189, 248, 0.16);
+  --fg-accent-ink: #041118;
+  --fg-ok: #4ade80;
+  --fg-ok-soft: rgba(74, 222, 128, 0.15);
+  --fg-warn: #fbbf24;
+  --fg-warn-soft: rgba(251, 191, 36, 0.15);
+  --fg-danger-bg: rgba(244, 63, 94, 0.13);
+  --fg-danger-border: rgba(244, 63, 94, 0.38);
+  --fg-danger-ink: #fda4af;
+  --fg-glass: rgba(10, 10, 14, 0.92);
+  --fg-shadow: none;
+  --fg-shadow-lg: 0 0 0 1px var(--fg-border-strong);
+}
+
+/* Native browser controls (select menus, scrollbars, date pickers) adapt to Night themes */
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) {
+  color-scheme: dark;
+}
+:root:is([data-theme="light"], [data-theme="sage"]) {
+  color-scheme: light;
+}

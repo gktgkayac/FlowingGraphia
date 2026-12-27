@@ -24,10 +24,18 @@ export function useManual(page, image, enabled, save) {
     try {
       const systems = Object.fromEntries(page.systems.map(s =>
         [s.id, { ...s, width: image.width, height: image.height }]))
-      const { marker, size } = preferences()
+      const p = preferences()
+      const { marker, size } = p
+      const curveDefaults = action === 'create' ? {
+        color: p.curveColor || undefined,
+        stroke: Math.min(6, Math.max(1, p.curveStroke || 2)),
+        kind: p.curveKind || 'function',
+        dashed: p.curvePattern === 'dashed',
+        pattern: p.curvePattern === 'dotted' ? 'dot' : p.curvePattern === 'dashdot' ? 'dash-dot' : 'normal',
+      } : {}
       const response = await fetch('/api/digitization', {
         method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, systems, history, selected, marker, size, ...options }),
+        body: JSON.stringify({ action, systems, history, selected, marker, size, ...curveDefaults, ...options }),
       })
       const data = await response.json()
       if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Check point coordinates and curve settings.')

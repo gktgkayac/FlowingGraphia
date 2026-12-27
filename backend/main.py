@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import json
+from pathlib import Path
 import re
 from urllib.parse import quote
 
@@ -17,6 +18,7 @@ from .extraction import process_preview
 from .processing import Settings
 from .cleaning import CleanRequest, clean_preview
 from .projects import router, decode_lock, MAX_PROJECT
+from .agent import router as agent_router
 from .analysis import Analysis, AnalysisView, analyze
 from .exports import Export, export_text
 from .recommendations import analyze_preview
@@ -46,6 +48,7 @@ def workspace_layer(request: LayerRequest):
 
 
 app.include_router(router)
+app.include_router(agent_router)
 
 
 def report_filename(title):
@@ -170,6 +173,34 @@ async def process_image(request: Request, settings: str = Query(max_length=4096)
 @app.post("/api/preferences")
 def validate_preferences(settings: Preferences):
     return settings
+
+
+EXAMPLES_DIR = Path(__file__).resolve().parent.parent / "examples"
+DEMO_PROJECTS = {
+    "complete-demo": ("01_Complete_Demo", "Complete Demo", "Linear, quadratic & sinusoidal curves"),
+    "complex-graph": ("02_Complex_Graph", "Complex Graph", "Overlapping exponential & log traces"),
+    "noisy-graph": ("03_Noisy_Graph", "Noisy Scan", "Noisy plot with Auto Clean & sinusoid"),
+}
+
+
+@app.get("/api/examples")
+def list_examples():
+    return [
+        {"id": key, "title": title, "summary": summary}
+        for key, (folder, title, summary) in DEMO_PROJECTS.items()
+        if (EXAMPLES_DIR / folder / "project.fgp").is_file()
+    ]
+
+
+@app.get("/api/examples/{demo_id}")
+def read_example(demo_id: str):
+    entry = DEMO_PROJECTS.get(demo_id)
+    if not entry:
+        raise HTTPException(404, "Demo project not found.")
+    path = EXAMPLES_DIR / entry[0] / "project.fgp"
+    if not path.is_file():
+        raise HTTPException(404, "Demo project file is missing.")
+    return Response(path.read_bytes(), media_type="application/json", headers={"Cache-Control": "no-store"})
 
 
 @app.post("/api/overlay")

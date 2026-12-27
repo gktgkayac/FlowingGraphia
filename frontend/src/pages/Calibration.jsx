@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Detect } from './Workspace'
+import { preferences } from './Preferences'
 
 const modes = {
   cartesian: ['Cartesian', ['XY', 'XY', 'XY'], 'Click three known ticks forming a triangle. Enter graph values below, or detect axes and check the bounds.'],
@@ -10,8 +11,18 @@ const modes = {
 const fields = { X: 'X', Y: 'Y', R: 'Radius', A: 'Angle', L: 'Length' }
 const scales = { linear: 'Linear', log: 'Log', date: 'Date/time', dms: 'DMS' }
 
-function fresh(name, mode = 'cartesian') {
-  return { id: crypto.randomUUID(), name, mode, sx: 'linear', sy: 'linear', unit: 'deg', clockwise: false, points: [] }
+function fresh(name, mode) {
+  const p = preferences()
+  return {
+    id: crypto.randomUUID(),
+    name,
+    mode: mode || p.coordMode || 'cartesian',
+    sx: p.scaleX || 'linear',
+    sy: p.scaleY || 'linear',
+    unit: p.angleUnit || 'deg',
+    clockwise: !!p.clockwise,
+    points: [],
+  }
 }
 
 export function emptyPage() {
@@ -54,11 +65,38 @@ export function pointLimit(system) {
   return modes[system.mode][1].length
 }
 
-export default function Calibration({ image, page, save, edit, status }) {
+export default function Calibration({
+  image, page, save, edit, status,
+  checkMode = false, setCheckMode, checkPoint = null, setCheckPoint,
+}) {
   const { systems, active } = page
   const system = systems[active]
   const { name, mode, points } = system
   const [, roles, hint] = modes[mode]
+  const [trueX, setTrueX] = useState('')
+  const [trueY, setTrueY] = useState('')
+
+  const isCalibrated = !status.error && points.length >= pointLimit(system)
+
+  // Compute residual accuracy when user enters true known tick values
+  let residual = null
+  if (checkPoint?.labels?.length >= 2 && (trueX !== '' || trueY !== '')) {
+    const mx = Number(checkPoint.values ? checkPoint.values[0] : checkPoint.labels[0])
+    const my = Number(checkPoint.values ? checkPoint.values[1] : checkPoint.labels[1])
+    const tx = trueX !== '' ? Number(trueX) : null
+    const ty = trueY !== '' ? Number(trueY) : null
+    const refXs = points.map(p => Number(p.a)).filter(Number.isFinite)
+    const refYs = points.map(p => Number(p.b)).filter(Number.isFinite)
+    const spanX = refXs.length >= 2 ? Math.max(...refXs) - Math.min(...refXs) : 0
+    const spanY = refYs.length >= 2 ? Math.max(...refYs) - Math.min(...refYs) : 0
+    const dx = tx !== null && Number.isFinite(tx) && Number.isFinite(mx) ? Math.abs(mx - tx) : null
+    const dy = ty !== null && Number.isFinite(ty) && Number.isFinite(my) ? Math.abs(my - ty) : null
+    const pctX = dx !== null ? (spanX > 0 ? (dx / spanX) * 100 : (Math.abs(tx) > 1e-12 ? (dx / Math.abs(tx)) * 100 : 0)) : null
+    const pctY = dy !== null ? (spanY > 0 ? (dy / spanY) * 100 : (Math.abs(ty) > 1e-12 ? (dy / Math.abs(ty)) * 100 : 0)) : null
+    const worst = Math.max(pctX ?? 0, pctY ?? 0)
+    const grade = worst < 0.5 ? 'excellent' : worst < 2.0 ? 'good' : 'warn'
+    if (dx !== null || dy !== null) residual = { dx, dy, pctX, pctY, worst, grade }
+  }
 
   function add() {
     let n = 1
@@ -130,6 +168,50 @@ export default function Calibration({ image, page, save, edit, status }) {
           value={p[key]} onChange={e => updatePoint(i, { [key]: e.target.value })} /></label>
       })}</div>
     </div>)}
+    {isCalibrated && setCheckMode && (
+      <div className="cal-verify-box">
+        <div className="row">
+          <strong>Accuracy Check (4th Point)</strong>
+          <button
+            type="button"
+            className={checkMode ? 'primary' : ''}
+            onClick={() => {
+              const next = !checkMode
+              setCheckMode(next)
+              if (!next) { setCheckPoint?.(null); setTrueX(''); setTrueY('') }
+            }}
+          >
+            {checkMode ? 'Done' : 'Verify'}
+          </button>
+        </div>
+        {checkMode && !checkPoint && (
+          <small>Click any known 4th grid intersection on the plot to measure calibration error.</small>
+        )}
+        {checkPoint && (
+          <>
+            <small className="cal-verify-readout">
+              Measured: <b>{checkPoint.loading ? 'Computing…' : checkPoint.labels ? checkPoint.labels.join(' , ') : (checkPoint.error || '—')}</b>
+            </small>
+            <div className="row">
+              <label>True X <input type="number" step="any" placeholder="Known X" value={trueX} onChange={e => setTrueX(e.target.value)} /></label>
+              <label>True Y <input type="number" step="any" placeholder="Known Y" value={trueY} onChange={e => setTrueY(e.target.value)} /></label>
+            </div>
+            {residual && (
+              <div className={`cal-residual-grade is-${residual.grade}`}>
+                <span>
+                  {residual.grade === 'excellent' ? 'Excellent (< 0.5%)' : residual.grade === 'good' ? 'Good (< 2%)' : 'Skew / Offset Warning'}
+                </span>
+                <b>
+                  {residual.pctX !== null ? `ΔX ${residual.pctX.toFixed(2)}%` : ''}
+                  {residual.pctX !== null && residual.pctY !== null ? ' · ' : ''}
+                  {residual.pctY !== null ? `ΔY ${residual.pctY.toFixed(2)}%` : ''}
+                </b>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    )}
     <div className="row">
       <button className="danger" onClick={() => reset({ points: [] })}>Clear points</button>
       <button className="danger" onClick={() => reset({ ...fresh(name), id: system.id })}>Reset system</button>

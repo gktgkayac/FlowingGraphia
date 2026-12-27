@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { post } from './Projects'
 
-const fmt = n => n == null ? 'Undefined' : Number(n.toPrecision(5)).toString()
-const parameter = n => Number(n.toPrecision(7)).toString()
+const fmt = n => n == null ? 'Undefined' : Number(n.toPrecision(4)).toString()
+const parameter = n => Number(n.toPrecision(5)).toString()
 function metric(model, key) {
   const value = model.metrics[key]
   if (key !== 'R²' || value == null || value < .9999) return fmt(value)
   if (value === 1 && model.metrics.RMSE > 0) return '≈ 1'
-  return Number(value.toPrecision(9)) === 1 ? String(value) : Number(value.toPrecision(9)).toString()
+  return Number(value.toPrecision(6)) === 1 ? String(value) : Number(value.toPrecision(6)).toString()
 }
 const pairs = list => list.map(pair => '[' + pair.map(fmt).join(', ') + ']').join(' · ') || 'None'
 
@@ -25,9 +25,19 @@ const hints = {
 }
 
 function Equation({ text }) {
-  const compact = text.replace(/ \+(\d)/g, ' + $1').replace(/ -(\d)/g, ' − $1')
-  return <span title={text}>{compact.split(/\^(\d+|\([^)]+\))/).map((part,i) =>
-    i % 2 ? <sup key={i}>{part.replace(/[()]/g,'')}</sup> : part)}</span>
+  const rounded = text.replace(/-?\d+\.\d+(?:e[+-]?\d+)?/gi, m => {
+    const n = Number(m)
+    if (!Number.isFinite(n)) return m
+    const abs = Math.abs(n)
+    if (abs !== 0 && (abs < 1e-3 || abs >= 1e5)) return n.toExponential(3)
+    return Number(n.toPrecision(4)).toString()
+  })
+  const compact = rounded
+    .replace(/=\s*-\s*/g, '= −')
+    .replace(/\s+\+\s*/g, ' + ')
+    .replace(/\s+-\s*/g, ' − ')
+  return <span title={`Full precision: ${text}`}>{compact.split(/\^(\d+|\([^)]+\))/).map((part, i) =>
+    i % 2 ? <sup key={i}>{part.replace(/[()]/g, '')}</sup> : part)}</span>
 }
 
 function Comparison({ result }) {
@@ -49,6 +59,7 @@ function Comparison({ result }) {
 }
 
 function ModelDetails({ model, system }) {
+  const [copiedEq, setCopiedEq] = useState(false)
   const wave = model.sinusoidal
   const xUnit = system?.xUnit || 'X unit'
   const yUnit = system?.yUnit || 'Y units'
@@ -56,7 +67,21 @@ function ModelDetails({ model, system }) {
     ? ['Amplitude', model.name === 'power' ? 'Exponent' : 'Rate']
     : ['Intercept', model.name === 'logarithmic' ? 'ln(x)' : 'x', 'x²', 'x³']
   return <>
-    <p className="equation"><Equation text={model.equation}/></p>
+    <div className="equation-row">
+      <p className="equation"><Equation text={model.equation}/></p>
+      <button
+        type="button"
+        className="eq-copy-btn"
+        title="Copy full-precision equation"
+        onClick={() => {
+          navigator.clipboard?.writeText(model.equation).catch(() => {})
+          setCopiedEq(true)
+          setTimeout(() => setCopiedEq(false), 1400)
+        }}
+      >
+        {copiedEq ? 'Copied' : 'Copy'}
+      </button>
+    </div>
     <div className="coefficients" aria-label="Coefficients">
       {wave ? [
         ['Amplitude A', wave.amplitude, yUnit],

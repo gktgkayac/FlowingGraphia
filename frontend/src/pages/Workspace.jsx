@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { post } from './Projects'
 import { processImage } from './Automatic'
-import { gridDefaults } from './Preferences'
+import { gridDefaults, preferences } from './Preferences'
 import { Field } from './Manual'
 
 export function useWorkspace(image,page,system,save,settings) {
   const [defaults] = useState(gridDefaults)
   const grid = page?.grid || defaults
   const guides = page?.guides || []
-  const background = page?.background || 'original'
+  const background = page?.background || preferences().defaultBackground || 'original'
   const [geometry,setGeometry] = useState(null)
   const [mask,setMask] = useState(null)
   const [tool,arm] = useState('')
@@ -32,7 +32,8 @@ export function useWorkspace(image,page,system,save,settings) {
   useEffect(()=>{setCapture(null);setMessage('');arm('')},[system?.id,page?.revision])
   async function snap(pixel,scale) {
     if (!grid.snap || !system) return pixel
-    const response = await post('layer',{...parameters(),pixel,tolerance:8/scale})
+    const tol = preferences().snapTolerance || 8
+    const response = await post('layer',{...parameters(),pixel,tolerance:tol/scale})
     return response.json()
   }
   function measure(kind,original=null) {
@@ -121,8 +122,8 @@ export function WorkspaceLayer({ workspace:w, image, view, editable }) {
       style={{left:x,top:y,width:width*scale,height:height*scale}}>
       {[geometry?.lines,geometry?.axes].map((lines,i) => (i ? grid.checker : grid.visible) &&
         lines?.map((points,j) => <polyline key={i+'-'+j} points={points.join(' ')} fill="none"
-          stroke={i ? '#da4276' : grid.color} opacity={i ? .95 : .55}
-          strokeWidth={i ? 2.5 : 1} vectorEffect="non-scaling-stroke" />))}
+          stroke={i ? (preferences().checkerColor || '#da4276') : grid.color} opacity={i ? .95 : .55}
+          strokeWidth={i ? (preferences().checkerWidth || 2.5) : 1} vectorEffect="non-scaling-stroke" />))}
       {[...w.active,w.capture].map((m,i)=>m && m.visible!==false && <g key={i} stroke="#975086" strokeWidth={2/scale}>
         <polyline points={m.points.map(p=>p.join(',')).join(' ')+(m.kind==='area' && m.points.length>2?' '+m.points[0].join(','):'')} fill={m.kind==='area'?'#d790ca33':'none'}/>
         {m.points.map(([a,b],j)=><circle key={j} cx={a} cy={b} r={3/scale} fill="white"/>)}

@@ -404,3 +404,93 @@ main .model-picker label {
 main.manage .model-picker button { padding: 2px 6px; min-height: 24px; font-size: 13px; }
 .science .fit-detail { margin-top: 12px; padding-top: 10px; border-top: 1px solid #e6e1f3; }
 .science .fit-warning { background: #fff2da; color: #754512; padding: 6px 9px; border-radius: 8px; }
+
+/* ============================================================================
+   Night Theme Adaptation (Obsidian, Midnight Forest, Warm Espresso, AMOLED)
+   Prevents legacy controls.css rules from leaking white surfaces in dark mode
+   ============================================================================ */
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) {
+  --ink: var(--fg-ink, #eef0f8);
+  --muted: var(--fg-muted, #98a1ba);
+  --paper: var(--fg-surface, #141824);
+  --line: var(--fg-border, #242a3d);
+  --accent: var(--fg-accent-soft, rgba(139, 124, 246, 0.16));
+  --sky: color-mix(in srgb, var(--fg-accent-2, #38bdf8) 14%, var(--fg-surface, #141824));
+  --mint: color-mix(in srgb, var(--fg-ok, #4ade80) 14%, var(--fg-surface, #141824));
+  --lavender: color-mix(in srgb, var(--fg-accent, #8b7cf6) 15%, var(--fg-surface, #141824));
+  --rose: color-mix(in srgb, #f43f5e 14%, var(--fg-surface, #141824));
+}
+
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) main :is(button, a:not(.card), summary) {
+  color: var(--fg-ink);
+  border-color: var(--fg-border);
+}
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) main :is(input:not([type=checkbox],[type=radio],[type=range],[type=color]), select, textarea) {
+  background-color: var(--fg-surface-alt);
+  border-color: var(--fg-border);
+  color: var(--fg-ink);
+}
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) main :is(input, select, textarea)::placeholder {
+  color: var(--fg-muted);
+}
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) main :is(select option, select optgroup) {
+  background-color: var(--fg-surface);
+  color: var(--fg-ink);
+}
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) main :is(.tour, .source-area, .project-import) {
+  background: var(--fg-surface);
+  border-color: var(--fg-border);
+  color: var(--fg-ink);
+}
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) main summary {
+  color: var(--fg-ink);
+}
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) main [role=alert] {
+  background: var(--fg-danger-bg);
+  color: var(--fg-danger-ink);
+  border: 1px solid var(--fg-danger-border);
+}
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) main :is(.explorer, .manual, .science) th {
+  background: var(--fg-surface-alt);
+  color: var(--fg-muted);
+}
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) main tbody tr:nth-child(even):not(.picked, [aria-selected=true]) {
+  background: color-mix(in srgb, var(--fg-ink) 3%, transparent);
+}
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) main tbody tr:hover:not(.picked, [aria-selected=true]) {
+  background: color-mix(in srgb, var(--fg-accent) 10%, transparent);
+}
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) .studio .viewer > fieldset {
+  background: var(--fg-glass);
+  border-color: var(--fg-border);
+}
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) .studio .surface:not(.surface-light) {
+  background: radial-gradient(color-mix(in srgb, var(--fg-ink) 12%, transparent) 1px, transparent 1px) 0 0 / 20px 20px var(--fg-stage);
+}
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) .studio button.drop {
+  background: var(--fg-surface);
+  border-color: var(--fg-border-strong);
+  color: var(--fg-ink);
+}
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) .studio .cal .reference {
+  background: var(--fg-surface-alt);
+  border-color: var(--fg-border);
+}
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) .studio button.danger,
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) main button.danger {
+  background: var(--fg-danger-bg);
+  color: var(--fg-danger-ink);
+  border-color: var(--fg-danger-border);
+}
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) .science .fit-warning {
+  background: var(--fg-warn-soft);
+  color: var(--fg-warn);
+}
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) main .manage button,
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) .manage .box,
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) .library-entry,
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) .chart {
+  background: var(--fg-surface);
+  border-color: var(--fg-border);
+  color: var(--fg-ink);
+}
