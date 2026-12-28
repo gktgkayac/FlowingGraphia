@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
-  BarChart3, Check, ChevronDown, Crosshair, Download, Eye, EyeOff,
+  BarChart3, Check, ChevronDown, Columns2, Crosshair, Download, Eye, EyeOff,
   FolderOpen, Hand, ImagePlus, Layers, Maximize2, Minimize2, Minus,
-  PenTool, Pipette, Plus, Ruler, Scan, Search, SlidersHorizontal,
+  PenTool, Pipette, Plus, Ruler, Scan, Search, ShieldCheck, SlidersHorizontal,
   Sparkles, Trash2, Wand2,
 } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
@@ -101,7 +101,7 @@ function CurveSparkline({ points, color }) {
 function Viewport({
   image, choose, loading, page, save, calibrating, digitizing, automatic,
   setTool, recentProjects, onOpenProject, zen, onToggleZen,
-  onSelectCurve, onQuickColorCopy,
+  onSelectCurve, onQuickColorCopy, onApplyDewarpFile,
 }) {
   const auto = useAutomatic(image, automatic, page, save)
   function sourcePosition(e) {
@@ -121,8 +121,64 @@ function Viewport({
   const [lastColor, setLastColor] = useState(null)
   const [checkMode, setCheckMode] = useState(false)
   const [checkPoint, setCheckPoint] = useState(null)
+  const [splitMode, setSplitMode] = useState(false)
+  const [splitPct, setSplitPct] = useState(50)
+  const splitDrag = useRef(false)
+  const [verifyData, setVerifyData] = useState(null)
+  const [verifyBusy, setVerifyBusy] = useState(false)
+  const [dewarpMode, setDewarpMode] = useState(false)
+  const [dewarpPts, setDewarpPts] = useState([])
+  const [dewarpBusy, setDewarpBusy] = useState(false)
   const [, setPrefTick] = useState(0)
   const pixelBuf = useRef(null)
+
+  useEffect(() => {
+    setVerifyData(null)
+    setDewarpMode(false)
+    setDewarpPts([])
+  }, [image?.url])
+
+  async function toggleVisualVerify() {
+    if (verifyData) {
+      setVerifyData(null)
+      return
+    }
+    const activePts = page?.history?.current?.curves?.flatMap(c => c.points || []) || []
+    if (!image?.url || !activePts.length) return
+    setVerifyBusy(true)
+    try {
+      const blob = await (await fetch(image.url)).blob()
+      const res = await fetch('/api/visual-confidence?points=' + encodeURIComponent(JSON.stringify(activePts)), {
+        method: 'POST',
+        body: blob,
+        headers: { 'Content-Type': 'image/png' },
+      })
+      if (res.ok) setVerifyData(await res.json())
+    } catch {}
+    finally { setVerifyBusy(false) }
+  }
+
+  async function applyPerspectiveDewarp() {
+    if (!image?.url || dewarpPts.length !== 4 || !onApplyDewarpFile) return
+    setDewarpBusy(true)
+    try {
+      const blob = await (await fetch(image.url)).blob()
+      const res = await fetch('/api/perspective-dewarp?corners=' + encodeURIComponent(JSON.stringify(dewarpPts)), {
+        method: 'POST',
+        body: blob,
+        headers: { 'Content-Type': 'image/png' },
+      })
+      if (res.ok) {
+        const png = await res.blob()
+        const stem = (image.filename || 'plot').replace(/\.[^.]+$/, '')
+        const file = new File([png], `${stem}_dewarped.png`, { type: 'image/png' })
+        setDewarpMode(false)
+        setDewarpPts([])
+        await onApplyDewarpFile(file)
+      }
+    } catch {}
+    finally { setDewarpBusy(false) }
+  }
 
   // Live-react to Settings changes (canvasSurface, zoomStep, checkerColor, snapTolerance, etc.)
   useEffect(() => {
@@ -464,6 +520,31 @@ function Viewport({
               {bgOpacity === 0 ? <EyeOff /> : <Eye />}
               <span>{Math.round(bgOpacity * 100)}%</span>
             </button>
+            <button
+              type="button"
+              className={splitMode ? 'is-hud-on' : ''}
+              onClick={() => setSplitMode(v => !v)}
+              title="Before / After split curtain (Raw plot vs Digitized overlay)"
+            >
+              <Columns2 size={14} /><span>Split</span>
+            </button>
+            <button
+              type="button"
+              className={verifyData ? 'is-hud-on' : ''}
+              disabled={verifyBusy || !(page?.history?.current?.curves?.some(c => c.points?.length > 0))}
+              onClick={toggleVisualVerify}
+              title="Visual Overlay Validation & Match Confidence Score"
+            >
+              <ShieldCheck size={14} /><span>{verifyBusy ? '…' : (verifyData ? `${verifyData.confidence_pct}%` : 'Verify')}</span>
+            </button>
+            <button
+              type="button"
+              className={dewarpMode ? 'is-hud-on' : ''}
+              onClick={() => { setDewarpMode(v => !v); setDewarpPts([]) }}
+              title="4-Corner OpenCV Perspective Dewarp (straighten tilted camera photos)"
+            >
+              <Scan size={14} /><span>Dewarp</span>
+            </button>
           </div>
 
           {image && (
@@ -511,6 +592,14 @@ function Viewport({
               }
             }
             if (e.button !== 0 || !e.isPrimary) return
+            // 4-Corner Perspective Dewarp click capture
+            if (dewarpMode) {
+              const [sx, sy] = sourcePosition(e)
+              if (sx >= 0 && sy >= 0 && sx < image.width && sy < image.height) {
+                setDewarpPts(prev => prev.length >= 4 ? [[sx, sy]] : [...prev, [sx, sy]])
+              }
+              return
+            }
             e.currentTarget.setPointerCapture(e.pointerId)
             // Alt + Drag = Instant Laser Measure Ruler
             if (e.altKey) {
@@ -734,6 +823,98 @@ function Viewport({
             </span>
           )}
           {automatic ? <ExtractionOverlay auto={auto} view={view} /> : <Overlay manual={manual} view={view} />}
+
+          {/* Before / After Split Curtain (Raw original left vs Digitized overlay right) */}
+          {image && splitMode && (
+            <>
+              <div className="stu-split-raw" style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }} aria-hidden="true">
+                <img
+                  src={image.url}
+                  alt=""
+                  draggable={false}
+                  width={image.width}
+                  height={image.height}
+                  style={{ transform: `translate(${view.x}px,${view.y}px) scale(${view.scale})` }}
+                />
+                <span className="stu-split-tag is-left">BEFORE · Raw</span>
+              </div>
+              <span className="stu-split-tag is-right">AFTER · Digitized</span>
+              <div
+                className="stu-split-divider"
+                style={{ left: `${splitPct}%` }}
+                onPointerDown={e => {
+                  e.stopPropagation()
+                  splitDrag.current = true
+                  e.currentTarget.setPointerCapture(e.pointerId)
+                }}
+                onPointerMove={e => {
+                  if (!splitDrag.current || !area.current) return
+                  e.stopPropagation()
+                  const rect = area.current.getBoundingClientRect()
+                  const pct = ((e.clientX - rect.left) / rect.width) * 100
+                  setSplitPct(Math.max(5, Math.min(95, pct)))
+                }}
+                onPointerUp={e => { splitDrag.current = false; e.stopPropagation() }}
+              >
+                <span className="stu-split-knob">⇆</span>
+              </div>
+            </>
+          )}
+
+          {/* Visual Overlay Validation Halos + Confidence Pill */}
+          {image && verifyData && (
+            <>
+              <svg className="stu-verify-svg" aria-hidden="true">
+                {verifyData.points.map((pt, idx) => (
+                  <circle
+                    key={idx}
+                    cx={view.x + pt.x * view.scale}
+                    cy={view.y + pt.y * view.scale}
+                    r={pt.status === 'good' ? 4.5 : 6.5}
+                    className={`stu-vdot is-${pt.status}`}
+                  />
+                ))}
+              </svg>
+              <div className="stu-verify-pill" role="status" onPointerDown={e => e.stopPropagation()}>
+                <ShieldCheck size={14} />
+                <strong>Match {verifyData.confidence_pct}%</strong>
+                <span>{verifyData.mean_px_err} px avg · {verifyData.good} ok · {verifyData.warn} warn · {verifyData.bad} off</span>
+                <button type="button" onClick={() => setVerifyData(null)}>×</button>
+              </div>
+            </>
+          )}
+
+          {/* 4-Corner Perspective Dewarp Overlay & Action Bar */}
+          {image && dewarpMode && (
+            <>
+              <svg className="stu-verify-svg" aria-hidden="true">
+                {dewarpPts.length >= 2 && (
+                  <polygon
+                    points={dewarpPts.map(([x, y]) => `${view.x + x * view.scale},${view.y + y * view.scale}`).join(' ')}
+                    fill="rgba(2, 132, 199, 0.14)"
+                    stroke="#0284c7"
+                    strokeWidth="2"
+                    strokeDasharray="6 4"
+                  />
+                )}
+                {dewarpPts.map(([x, y], i) => (
+                  <g key={i} transform={`translate(${view.x + x * view.scale} ${view.y + y * view.scale})`}>
+                    <circle r="10" fill="#0284c7" stroke="#fff" strokeWidth="2" />
+                    <text textAnchor="middle" dy="4" fill="#fff" fontSize="11" fontWeight="700">{i + 1}</text>
+                  </g>
+                ))}
+              </svg>
+              <div className="stu-dewarp-bar" role="status" onPointerDown={e => e.stopPropagation()}>
+                <span>Click 4 plot corners ({dewarpPts.length}/4)</span>
+                <button type="button" disabled={dewarpPts.length !== 4 || dewarpBusy} className="is-primary" onClick={applyPerspectiveDewarp}>
+                  {dewarpBusy ? 'Dewarping…' : 'Apply Dewarp'}
+                </button>
+                <button type="button" onClick={() => setDewarpPts([])}>Reset</button>
+                <button type="button" onClick={() => { setDewarpMode(false); setDewarpPts([]) }}>Cancel</button>
+              </div>
+            </>
+          )}
+
           {workspace.grid.checker && !!workspace.geometry?.warnings.length && (
             <small className="axis-note">{workspace.geometry.warnings.join(' ')}</small>
           )}
@@ -989,6 +1170,40 @@ export default function Studio({ image, setImage, project }) {
               <button type="button" className="stu-bar-ghost" disabled={loading} onClick={choose} title="Replace source image">
                 <ImagePlus size={14} /><span>Replace</span>
               </button>
+              {image.filename?.toLowerCase().endsWith('.pdf') && image.file && (
+                <button
+                  type="button"
+                  className="stu-bar-ghost"
+                  disabled={loading}
+                  title="Extract native vector curves directly from PDF drawing commands (no pixel tracing)"
+                  onClick={async () => {
+                    setError('')
+                    setLoading(true)
+                    try {
+                      const res = await request(`vector-pdf-extract?page=${image.number}`, {
+                        method: 'POST',
+                        body: image.file,
+                        headers: { 'Content-Type': 'application/pdf' },
+                      })
+                      const data = await res.json()
+                      if (!data.curves?.length) {
+                        setError('This PDF page contains raster imagery (no vector curve paths found). Use Auto Extraction instead.')
+                      } else {
+                        const sysId = page.systems[page.active]?.id
+                        for (const vc of data.curves) {
+                          await manual.run('extract', { system: sysId, paths: [vc.points], color: vc.color })
+                        }
+                      }
+                    } catch (err) {
+                      setError(err.message)
+                    } finally {
+                      setLoading(false)
+                    }
+                  }}
+                >
+                  <Sparkles size={14} /><span>Vector PDF</span>
+                </button>
+              )}
               <label className="stu-keep-inline" title="Scale calibration & points to replacement image">
                 <input type="checkbox" checked={preserve} onChange={e => setPreserve(e.target.checked)} />
                 <span>Keep cal</span>
@@ -1093,6 +1308,7 @@ export default function Studio({ image, setImage, project }) {
         onToggleZen={val => setZen(v => (typeof val === 'boolean' ? val : !v))}
         onSelectCurve={jumpToCurve}
         onQuickColorCopy={hex => { setCopiedNote(`Sampled ${hex}`); setTimeout(() => setCopiedNote(''), 1800) }}
+        onApplyDewarpFile={file => open(file, 1, false)}
       />
 
       {/* Frameless Live Session & Curve Inspector (Pan & Inspect mode, hidden in Zen) */}

@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
-  ArrowRight, Check, CornerDownLeft, FileBarChart2, FolderKanban,
-  Home, LineChart, Moon, Palette, ScanLine, Search, SlidersHorizontal, Smartphone, Sun, Wand2, X,
+  ArrowRight, Check, CornerDownLeft, Download, FileBarChart2, FolderKanban,
+  Home, LineChart, Moon, Palette, QrCode, ScanLine, Search, SlidersHorizontal, Smartphone, Sun, Wand2, X,
 } from 'lucide-react'
+import QrModal from './QrModal'
 import './topnav.css'
 
 const THEME_KEY = 'flowing.settings.theme'
@@ -24,6 +25,7 @@ const NAV_ITEMS = [
   { label: 'Reports', to: '/reports', match: ['/reports'], icon: FileBarChart2, desc: 'Generate publication PDF reports' },
   { label: 'Library', to: '/projects', match: ['/projects', '/open'], icon: FolderKanban, desc: 'Browse saved .fgp & .dig projects' },
   { label: 'Settings', to: '/settings', match: ['/settings', '/templates', '/palettes'], icon: SlidersHorizontal, desc: 'Configure preferences & themes' },
+  { label: 'Download', to: '/download', match: ['/download'], icon: Download, desc: 'Desktop app launchers & Mobile PWA' },
 ]
 
 function readSavedTheme() {
@@ -45,6 +47,7 @@ export default function TopNav({ image, project }) {
   const [cmdQuery, setCmdQuery] = useState('')
   const [cmdIndex, setCmdIndex] = useState(0)
   const [cmdProjects, setCmdProjects] = useState([])
+  const [qrOpen, setQrOpen] = useState(false)
   const [indicator, setIndicator] = useState({ left: 0, width: 0, visible: false })
 
   const menuRef = useRef(null)
@@ -269,6 +272,16 @@ export default function TopNav({ image, project }) {
             <button
               type="button"
               className="fg-cmd-trigger"
+              title="Canlı 5 sn yenilenen QR Kod (Ekran görüntüsü korumalı)"
+              aria-label="Live QR Code"
+              onClick={() => { setQrOpen(true); setMenuOpen(false) }}
+            >
+              <QrCode size={13} aria-hidden="true" />
+              <span>QR</span>
+            </button>
+            <button
+              type="button"
+              className="fg-cmd-trigger"
               title="Command Palette (Ctrl+K)"
               aria-label="Open command palette (Ctrl+K)"
               onClick={() => { setCmdOpen(true); setMenuOpen(false) }}
@@ -393,6 +406,7 @@ export default function TopNav({ image, project }) {
           </div>
         </div>
       )}
+      <QrModal open={qrOpen} onClose={() => setQrOpen(false)} />
     </>
   )
 }

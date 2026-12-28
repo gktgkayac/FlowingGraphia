@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import json
+import os
 from pathlib import Path
 import re
 from urllib.parse import quote
@@ -9,6 +10,8 @@ import cv2
 import numpy as np
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
 from .images import MAX_BYTES, ImportProblem, import_image
@@ -20,22 +23,29 @@ from .cleaning import CleanRequest, clean_preview
 from .projects import router, decode_lock, MAX_PROJECT
 from .agent import router as agent_router
 from .sync import router as sync_router
+from .signal_lab import router as signal_lab_router
 from .analysis import Analysis, AnalysisView, analyze
 from .exports import Export, export_text
 from .recommendations import analyze_preview
 from .science import Science, run
 from .workspace import LayerRequest, Overlay, Preferences, geometry, detect_axes, layer
 
-app = FastAPI(title="Flowing Graphia",docs_url=None,redoc_url=None)
-app.add_middleware(TrustedHostMiddleware,allowed_hosts=["127.0.0.1","localhost","testserver"])
+PUBLIC_MODE = os.getenv("PUBLIC_MODE", "").strip().lower() in {"1", "true", "yes"}
+
+app = FastAPI(title="Flowing Graphia", docs_url=None, redoc_url=None)
+app.add_middleware(
+    TrustedHostMiddleware,
+    allowed_hosts=["*"] if PUBLIC_MODE else ["127.0.0.1", "localhost", "testserver"],
+)
 
 
 @app.middleware("http")
 async def local_requests(request: Request, call_next):
     origin = request.headers.get("origin")
-    if origin and origin not in {f"http://{host}:{port}" for host in ("localhost","127.0.0.1")
-                                 for port in (5173,8000)} and origin != str(request.base_url).rstrip("/"):
-        return Response("Use the local application.",status_code=403)
+    if origin and not PUBLIC_MODE:
+        lan_ok = bool(re.match(r"^http://(localhost|127\.0\.0\.1|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}):(5173|8000)$", origin))
+        if not lan_ok and origin != str(request.base_url).rstrip("/"):
+            return Response("Use the local application.", status_code=403)
     if request.method=="POST" and request.headers.get("content-type","").startswith("application/json"):
         size = request.headers.get("content-length","")
         if not size.isdigit() or int(size)>MAX_PROJECT+1024*1024:
@@ -51,6 +61,7 @@ def workspace_layer(request: LayerRequest):
 app.include_router(router)
 app.include_router(agent_router)
 app.include_router(sync_router)
+app.include_router(signal_lab_router)
 
 
 def report_filename(title):
@@ -228,3 +239,24 @@ async def preview(request: Request, filename: str = Query(max_length=255), numbe
     return Response(png, media_type="image/png", headers={
         "Cache-Control": "no-store", "X-Image-Metadata": json.dumps(metadata),
     })
+
+
+# =============================================================================
+# Single-Server Production Mode: Serve compiled frontend/dist via 100% Python
+# =============================================================================
+FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+if (FRONTEND_DIST / "assets").is_dir():
+    app.mount("/assets", StaticFiles(directory=FRONTEND_DIST / "assets"), name="assets")
+
+
+@app.get("/{full_path:path}", include_in_schema=False)
+async def spa_fallback(full_path: str):
+    if full_path.startswith("api/") or full_path == "api":
+        raise HTTPException(404, "API endpoint not found.")
+    index_file = FRONTEND_DIST / "index.html"
+    if not index_file.is_file():
+        raise HTTPException(404, "Frontend build not found. Run npm run build in frontend/.")
+    candidate = (FRONTEND_DIST / full_path).resolve()
+    if full_path and candidate.is_file() and FRONTEND_DIST.resolve() in candidate.parents:
+        return FileResponse(candidate)
+    return FileResponse(index_file)

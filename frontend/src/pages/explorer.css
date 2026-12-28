@@ -1869,3 +1869,236 @@ main.explorer-page button.is-active-pill {
   font: 700 10.5px/1.3 ui-monospace, monospace;
 }
 .exp-peak-fwhm { margin-left: auto; }
+
+/* ============================================================================
+   Signal Processing & Spectral Lab + Digitization Uncertainty Propagation
+   ============================================================================ */
+.exp-uncert-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  margin-top: 8px;
+  border-radius: 12px;
+  background: var(--fg-surface-alt, #f4f5f8);
+  border: 1px solid var(--fg-border, #e2e4ec);
+  font-size: 12px;
+  color: var(--fg-ink, #14161f);
+}
+.exp-uncert-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.exp-uncert-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 99px;
+  background: var(--fg-accent-soft, rgba(76, 59, 153, 0.12));
+  color: var(--fg-accent, #4c3b99);
+  font-weight: 700;
+}
+.exp-uncert-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.exp-uncert-actions label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--fg-muted, #5c6070);
+}
+.exp-uncert-actions input[type="range"] {
+  width: 78px;
+}
+
+.siglab-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 4px 0 18px;
+}
+.siglab-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.siglab-kpi {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--fg-surface, #ffffff);
+  border: 1px solid var(--fg-border, #e2e4ec);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.siglab-kpi span {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--fg-muted, #5c6070);
+}
+.siglab-kpi strong {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--fg-ink, #14161f);
+  font-variant-numeric: tabular-nums;
+}
+.siglab-kpi small {
+  font-size: 11.5px;
+  color: var(--fg-muted, #5c6070);
+}
+.siglab-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--fg-surface, #ffffff);
+  border: 1px solid var(--fg-border, #e2e4ec);
+}
+.siglab-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.siglab-tab {
+  padding: 6px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--fg-border, #e2e4ec);
+  background: var(--fg-surface-alt, #f4f5f8);
+  color: var(--fg-ink, #14161f);
+  font: 600 12.5px/1.1 "Segoe UI", system-ui, sans-serif;
+  cursor: pointer;
+}
+.siglab-tab.is-active {
+  background: var(--fg-accent, #4c3b99);
+  border-color: var(--fg-accent, #4c3b99);
+  color: #ffffff;
+}
+.siglab-params {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.siglab-params label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg-muted, #5c6070);
+}
+.siglab-params input[type="range"] {
+  width: 82px;
+}
+.siglab-params select {
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--fg-border, #d7d6e8);
+  background: var(--fg-surface-alt, #f4f5f8);
+  color: var(--fg-ink, #14161f);
+  font-size: 12px;
+}
+.siglab-stage {
+  border-radius: 16px;
+  padding: 12px;
+  background: var(--fg-surface, #ffffff);
+  border: 1px solid var(--fg-border, #e2e4ec);
+}
+.siglab-stage svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.siglab-empty {
+  min-height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--fg-muted, #5c6070);
+  font-size: 13.5px;
+}
+
+@media (max-width: 860px) {
+  .siglab-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .siglab-tabs {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    max-width: 100%;
+    scrollbar-width: none;
+  }
+  .siglab-tabs::-webkit-scrollbar { display: none; }
+  .siglab-tab { flex-shrink: 0; white-space: nowrap; }
+}
+
+/* Peer-Review Data Integrity Auditor Card */
+.exp-audit-card {
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--fg-surface-alt, #f4f5f8);
+  border: 1px solid var(--fg-border, #e2e4ec);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.exp-audit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.exp-audit-grade {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.exp-audit-grade strong {
+  padding: 4px 10px;
+  border-radius: 9px;
+  background: var(--fg-accent, #4c3b99);
+  color: #ffffff;
+  font: 800 15px/1 "Segoe UI", system-ui, sans-serif;
+}
+.exp-audit-grade span {
+  font: 700 12.5px/1 "Segoe UI", system-ui, sans-serif;
+  color: var(--fg-ink, #14161f);
+}
+.exp-audit-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.exp-audit-item {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--fg-surface, #ffffff);
+  border: 1px solid var(--fg-border, #e2e4ec);
+  border-left: 3px solid #22c55e;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.exp-audit-item.is-warn { border-left-color: #f59e0b; }
+.exp-audit-item.is-fail { border-left-color: #ef4444; }
+.exp-audit-item strong { font-size: 11.5px; color: var(--fg-ink, #14161f); }
+.exp-audit-item span { font-size: 11px; color: var(--fg-muted, #5c6070); }
+@media (max-width: 860px) {
+  .exp-audit-grid { grid-template-columns: 1fr 1fr; }
+}

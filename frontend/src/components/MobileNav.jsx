@@ -39,6 +39,7 @@ const ROUTE_TITLES = {
   '/projects': 'Library',
   '/open': 'Library',
   '/settings': 'Settings',
+  '/download': 'Download App',
 }
 
 export default function MobileNav({ image, setImage, project, syncStatus = 'synced' }) {

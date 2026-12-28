@@ -516,3 +516,90 @@
   transition: none !important;
   animation: none !important;
 }
+
+/* Live LAN QR Handoff Modal */
+.fg-qr-modal {
+  width: min(92vw, 380px);
+  padding: 18px 20px;
+  border-radius: 20px;
+  background: var(--tn-surface, #ffffff);
+  border: 1px solid var(--tn-border, #e2e4ec);
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.28);
+  color: var(--tn-ink, #14161f);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.fg-qr-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.fg-qr-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.fg-qr-title strong { display: block; font-size: 14.5px; }
+.fg-qr-title span { display: block; font-size: 12px; color: var(--tn-muted, #5c6070); }
+.fg-qr-stage {
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--tn-surface-alt, #f4f5f8);
+}
+.fg-qr-box {
+  width: 188px;
+  height: 188px;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.12);
+}
+.fg-qr-box svg { width: 100%; height: 100%; display: block; }
+.fg-qr-loading { font-size: 12.5px; color: var(--tn-muted, #5c6070); padding: 48px 0; }
+.fg-qr-url-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--tn-surface-alt, #f4f5f8);
+  border: 1px solid var(--tn-border, #e2e4ec);
+}
+.fg-qr-url-row code {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fg-qr-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--tn-border, #d8dae6);
+  background: var(--tn-surface, #ffffff);
+  color: var(--tn-ink, #14161f);
+  font: 600 11.5px/1 "Segoe UI", system-ui, sans-serif;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.fg-qr-primary {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 0;
+  background: var(--fg-accent, #4c3b99);
+  color: #ffffff;
+  font: 600 13px/1.1 "Segoe UI", system-ui, sans-serif;
+  cursor: pointer;
+}

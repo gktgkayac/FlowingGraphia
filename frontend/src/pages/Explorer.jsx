@@ -2,13 +2,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Activity, ArrowLeft, ArrowRight, BarChart3, Check, ChevronDown, Code2, Copy, Download,
-  FileSpreadsheet, FolderOpen, GitCompare, Mountain, Sigma, Sparkles,
-  Table2, TrendingUp, Upload, AlertTriangle, X,
+  FileSpreadsheet, FolderOpen, GitCompare, Mountain, Package, ShieldCheck, Sigma, Sparkles,
+  Table2, TrendingUp, Upload, AlertTriangle, Waves, X,
 } from 'lucide-react'
 import { post, ProjectBar, changePage, request, WorkspaceHistory } from './Projects'
 import { preferences, gridDefaults } from './Preferences'
 import { Field, useManual, useTableWindow } from './Manual'
 import useScience from './Science'
+import SignalLabPanel from '../components/SignalLabPanel'
 import './explorer.css'
 
 function buildCodeSnippet(lang, curve, values, axes, units) {
@@ -235,10 +236,90 @@ function compareWithReference(refValues, extPts) {
   }
 }
 
+const UNIT_FAMILIES = {
+  temp: {
+    label: 'Temperature',
+    units: {
+      '°C': { toBase: v => v + 273.15, fromBase: v => v - 273.15 },
+      K: { toBase: v => v, fromBase: v => v },
+      '°F': { toBase: v => (v - 32) * (5 / 9) + 273.15, fromBase: v => (v - 273.15) * (9 / 5) + 32 },
+    },
+  },
+  time: {
+    label: 'Time',
+    units: {
+      'µs': { toBase: v => v * 1e-6, fromBase: v => v * 1e6 },
+      ms: { toBase: v => v * 1e-3, fromBase: v => v * 1e3 },
+      s: { toBase: v => v, fromBase: v => v },
+      min: { toBase: v => v * 60, fromBase: v => v / 60 },
+      h: { toBase: v => v * 3600, fromBase: v => v / 3600 },
+    },
+  },
+  length: {
+    label: 'Length',
+    units: {
+      nm: { toBase: v => v * 1e-9, fromBase: v => v * 1e9 },
+      'µm': { toBase: v => v * 1e-6, fromBase: v => v * 1e6 },
+      mm: { toBase: v => v * 1e-3, fromBase: v => v * 1e3 },
+      cm: { toBase: v => v * 1e-2, fromBase: v => v * 1e2 },
+      m: { toBase: v => v, fromBase: v => v },
+    },
+  },
+  voltage: {
+    label: 'Voltage',
+    units: {
+      'µV': { toBase: v => v * 1e-6, fromBase: v => v * 1e6 },
+      mV: { toBase: v => v * 1e-3, fromBase: v => v * 1e3 },
+      V: { toBase: v => v, fromBase: v => v },
+      kV: { toBase: v => v * 1e3, fromBase: v => v * 1e-3 },
+    },
+  },
+  pressure: {
+    label: 'Pressure',
+    units: {
+      Pa: { toBase: v => v, fromBase: v => v },
+      kPa: { toBase: v => v * 1e3, fromBase: v => v * 1e-3 },
+      MPa: { toBase: v => v * 1e6, fromBase: v => v * 1e-6 },
+      GPa: { toBase: v => v * 1e9, fromBase: v => v * 1e-9 },
+      bar: { toBase: v => v * 1e5, fromBase: v => v * 1e-5 },
+    },
+  },
+  freq: {
+    label: 'Frequency',
+    units: {
+      Hz: { toBase: v => v, fromBase: v => v },
+      kHz: { toBase: v => v * 1e3, fromBase: v => v * 1e-3 },
+      MHz: { toBase: v => v * 1e6, fromBase: v => v * 1e-6 },
+      GHz: { toBase: v => v * 1e9, fromBase: v => v * 1e-9 },
+    },
+  },
+  angle: {
+    label: 'Angle',
+    units: {
+      deg: { toBase: v => v * (Math.PI / 180), fromBase: v => v * (180 / Math.PI) },
+      rad: { toBase: v => v, fromBase: v => v },
+    },
+  },
+}
+
 function Chart({ result, curve, system, axes, lines, setLines, selected, selectPoint, mean }) {
   const [copiedCsv, setCopiedCsv] = useState(false)
   const [copiedPeaks, setCopiedPeaks] = useState(false)
   const [showPeaks, setShowPeaks] = useState(false)
+  const [showUncert, setShowUncert] = useState(false)
+  const [showUnits, setShowUnits] = useState(false)
+  const [unitAxis, setUnitAxis] = useState('y')
+  const [unitFam, setUnitFam] = useState('voltage')
+  const [unitFrom, setUnitFrom] = useState('mV')
+  const [unitTo, setUnitTo] = useState('V')
+  const [showAudit, setShowAudit] = useState(false)
+  const [auditData, setAuditData] = useState(null)
+  const [showWhatIf, setShowWhatIf] = useState(false)
+  const [whatMode, setWhatMode] = useState('forward')
+  const [whatTarget, setWhatTarget] = useState('')
+  const [whatResult, setWhatResult] = useState(null)
+  const [pixelSigma, setPixelSigma] = useState(0.5)
+  const [uncertData, setUncertData] = useState(null)
   const [extCsv, setExtCsv] = useState(null) // { name, points }
   const [extErr, setExtErr] = useState('')
   const [codeLang, setCodeLang] = useState('')
@@ -247,6 +328,74 @@ function Chart({ result, curve, system, axes, lines, setLines, selected, selectP
   const draggingRef = useRef(false)
   const csvInputRef = useRef(null)
   const { values, derived, breaks } = result
+
+  useEffect(() => {
+    if (!showUncert || !curve?.points?.length || !system) {
+      setUncertData(null)
+      return
+    }
+    const ctrl = new AbortController()
+    post('uncertainty', {
+      points: curve.points,
+      system,
+      pixel_sigma: pixelSigma,
+    }, ctrl.signal)
+      .then(r => r.json())
+      .then(d => { if (!ctrl.signal.aborted) setUncertData(d) })
+      .catch(() => { if (!ctrl.signal.aborted) setUncertData(null) })
+    return () => ctrl.abort()
+  }, [showUncert, pixelSigma, curve?.points, system])
+
+  useEffect(() => {
+    if (!showAudit || !values.length) {
+      setAuditData(null)
+      return
+    }
+    const ctrl = new AbortController()
+    post('data-audit', {
+      x: values.map(v => v[0]),
+      y: values.map(v => v[1]),
+      system,
+    }, ctrl.signal)
+      .then(r => r.json())
+      .then(d => { if (!ctrl.signal.aborted) setAuditData(d) })
+      .catch(() => {})
+    return () => ctrl.abort()
+  }, [showAudit, values, system])
+
+  async function runWhatIfQuery(nextMode = whatMode, nextVal = whatTarget) {
+    const num = Number(nextVal)
+    if (!Number.isFinite(num) || !values.length) {
+      setWhatResult(null)
+      return
+    }
+    try {
+      const res = await post('what-if', {
+        x: values.map(v => v[0]),
+        y: values.map(v => v[1]),
+        mode: nextMode,
+        target: num,
+      })
+      setWhatResult(await res.json())
+    } catch {
+      setWhatResult(null)
+    }
+  }
+
+  function downloadUncertCsv() {
+    if (!uncertData?.points?.length) return
+    const rows = [`"${axes[0]}","${axes[1]}","±Δ${axes[0]}","±Δ${axes[1]}"`]
+    for (const [xv, yv, dx, dy] of uncertData.points) {
+      rows.push(`${xv},${yv},${dx},${dy}`)
+    }
+    const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${(curve?.name || 'curve').replace(/\s+/g, '_')}_uncertainty.csv`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
   const sig = computeSignalTelemetry(values)
   const peakData = showPeaks ? detectPeaksAndFWHM(values) : null
   const extStats = extCsv ? compareWithReference(values, extCsv.points) : null
@@ -398,6 +547,42 @@ function Chart({ result, curve, system, axes, lines, setLines, selected, selectP
             <Mountain size={13} />
             <span>Peaks &amp; FWHM</span>
           </button>
+          <button
+            type="button"
+            className={`exp-btn exp-btn-sm${showUncert ? ' is-active-pill' : ''}`}
+            onClick={() => setShowUncert(v => !v)}
+            title="Compute pixel-resolution & Jacobian calibration uncertainty band (±Δx, ±Δy)"
+          >
+            <ShieldCheck size={13} />
+            <span>±Δx, ±Δy</span>
+          </button>
+          <button
+            type="button"
+            className={`exp-btn exp-btn-sm${showUnits ? ' is-active-pill' : ''}`}
+            onClick={() => setShowUnits(v => !v)}
+            title="Convert X or Y axis physical units (°C↔K, ms↔s, mV↔V, MPa↔bar, Hz↔kHz, deg↔rad)"
+          >
+            <TrendingUp size={13} />
+            <span>Units</span>
+          </button>
+          <button
+            type="button"
+            className={`exp-btn exp-btn-sm${showAudit ? ' is-active-pill' : ''}`}
+            onClick={() => setShowAudit(v => !v)}
+            title="Peer-Review Data Integrity Auditor (6 scientific quality checks & A+ grade)"
+          >
+            <Sparkles size={13} />
+            <span>Audit</span>
+          </button>
+          <button
+            type="button"
+            className={`exp-btn exp-btn-sm${showWhatIf ? ' is-active-pill' : ''}`}
+            onClick={() => setShowWhatIf(v => !v)}
+            title="What-If Predictor (X → Y) & Inverse Solver (find all X where Y = target)"
+          >
+            <Sigma size={13} />
+            <span>What-If</span>
+          </button>
           <input
             hidden
             ref={csvInputRef}
@@ -454,6 +639,25 @@ function Chart({ result, curve, system, axes, lines, setLines, selected, selectP
           <path d="M108 22V306H628" fill="none" className="exp-axis-frame" />
           <text x="368" y="370" textAnchor="middle" className="exp-axis-title">{x.title}</text>
           <text transform="translate(16 164) rotate(-90)" textAnchor="middle" className="exp-axis-title">{y.title}</text>
+          {/* Digitization Uncertainty Confidence Band (±Δy) */}
+          {showUncert && uncertData?.points?.length > 1 && (() => {
+            const sorted = [...uncertData.points].sort((a, b) => a[0] - b[0])
+            const upper = sorted.map(([xv, yv, , dy]) => point([xv, yv + dy]))
+            const lower = sorted.slice().reverse().map(([xv, yv, , dy]) => point([xv, yv - dy]))
+            const polyPts = [...upper, ...lower].map(([px, py]) => `${px.toFixed(1)},${Math.max(22, Math.min(306, py)).toFixed(1)}`).join(' ')
+            return (
+              <polygon
+                pointerEvents="none"
+                points={polyPts}
+                fill={curve.color}
+                fillOpacity="0.16"
+                stroke={curve.color}
+                strokeOpacity="0.35"
+                strokeWidth="1"
+                strokeDasharray="3 3"
+              />
+            )
+          })()}
           {lines && safe && [0, ...breaks].map((start, i) => (
             <polyline
               key={start}
@@ -567,6 +771,160 @@ function Chart({ result, curve, system, axes, lines, setLines, selected, selectP
       </div>
 
       {extErr && <p className="exp-alert" role="alert"><AlertTriangle size={13} /> {extErr}</p>}
+
+      {/* Peer-Review Data Integrity Auditor Card */}
+      {showAudit && auditData && (
+        <div className="exp-audit-card">
+          <div className="exp-audit-head">
+            <div className="exp-audit-grade">
+              <strong>{auditData.grade}</strong>
+              <span>{auditData.score}/100 · Peer-Review Audit</span>
+            </div>
+            <button type="button" className="exp-btn exp-btn-sm" onClick={() => setShowAudit(false)}>
+              <X size={12} /> Close
+            </button>
+          </div>
+          <div className="exp-audit-grid">
+            {auditData.checks.map(c => (
+              <div key={c.id} className={`exp-audit-item is-${c.status}`}>
+                <strong>{c.label}</strong>
+                <span>{c.detail}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* What-If Forward Predictor & Inverse Solver */}
+      {showWhatIf && (
+        <div className="exp-uncert-strip">
+          <div className="exp-uncert-metrics">
+            <span className="exp-uncert-badge"><Sigma size={12} /> What-If Solver</span>
+            <select
+              value={whatMode}
+              onChange={e => { setWhatMode(e.target.value); runWhatIfQuery(e.target.value, whatTarget) }}
+              aria-label="Solver mode"
+            >
+              <option value="forward">Predict {axes[1]} from {axes[0]}</option>
+              <option value="inverse">Find {axes[0]} for target {axes[1]}</option>
+            </select>
+            <input
+              type="number"
+              step="any"
+              placeholder={whatMode === 'forward' ? `Enter ${axes[0]}…` : `Enter target ${axes[1]}…`}
+              value={whatTarget}
+              onChange={e => { setWhatTarget(e.target.value); runWhatIfQuery(whatMode, e.target.value) }}
+              style={{ width: 120, padding: '4px 8px', borderRadius: 8, border: '1px solid var(--fg-border)' }}
+            />
+          </div>
+          <div className="exp-uncert-actions">
+            {whatResult?.mode === 'forward' && (
+              <span>
+                {axes[1]} = <strong>{whatResult.y}</strong> (slope {whatResult.slope})
+                {whatResult.extrapolated && <em> · extrapolated</em>}
+              </span>
+            )}
+            {whatResult?.mode === 'inverse' && (
+              <span>
+                {whatResult.roots.length > 0
+                  ? <>{axes[0]} = <strong>{whatResult.roots.join(', ')}</strong> ({whatResult.roots.length} crossing{whatResult.roots.length > 1 ? 's' : ''})</>
+                  : <>No crossing at {axes[1]} = {whatResult.target_y}</>}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Live Scientific Unit Converter Strip */}
+      {showUnits && (() => {
+        const fam = UNIT_FAMILIES[unitFam] || UNIT_FAMILIES.voltage
+        const uKeys = Object.keys(fam.units)
+        const fKey = fam.units[unitFrom] ? unitFrom : uKeys[0]
+        const tKey = fam.units[unitTo] ? unitTo : uKeys[Math.min(1, uKeys.length - 1)]
+        const convert = v => fam.units[tKey].fromBase(fam.units[fKey].toBase(v))
+        const colIdx = unitAxis === 'x' ? 0 : 1
+        const convertedCol = values.map(r => convert(r[colIdx])).filter(Number.isFinite)
+        const cMin = convertedCol.length ? Math.min(...convertedCol) : 0
+        const cMax = convertedCol.length ? Math.max(...convertedCol) : 0
+        function downloadConverted() {
+          const hX = unitAxis === 'x' ? `${axes[0]} (${tKey})` : axes[0]
+          const hY = unitAxis === 'y' ? `${axes[1]} (${tKey})` : axes[1]
+          const rows = [`"${hX}","${hY}"`, ...values.map(([xv, yv]) =>
+            `${unitAxis === 'x' ? convert(xv) : xv},${unitAxis === 'y' ? convert(yv) : yv}`)]
+          const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8' })
+          const url = URL.createObjectURL(blob)
+          const a = document.createElement('a')
+          a.href = url
+          a.download = `${(curve?.name || 'curve').replace(/\s+/g, '_')}_${tKey}.csv`
+          a.click()
+          setTimeout(() => URL.revokeObjectURL(url), 1000)
+        }
+        return (
+          <div className="exp-uncert-strip">
+            <div className="exp-uncert-metrics">
+              <span className="exp-uncert-badge">Unit Converter</span>
+              <select value={unitAxis} onChange={e => setUnitAxis(e.target.value)} aria-label="Axis to convert">
+                <option value="x">{axes[0]} axis</option>
+                <option value="y">{axes[1]} axis</option>
+              </select>
+              <select
+                value={unitFam}
+                onChange={e => {
+                  const next = e.target.value
+                  const ks = Object.keys(UNIT_FAMILIES[next].units)
+                  setUnitFam(next)
+                  setUnitFrom(ks[0])
+                  setUnitTo(ks[Math.min(1, ks.length - 1)])
+                }}
+                aria-label="Physical quantity"
+              >
+                {Object.entries(UNIT_FAMILIES).map(([id, f]) => <option key={id} value={id}>{f.label}</option>)}
+              </select>
+              <select value={fKey} onChange={e => setUnitFrom(e.target.value)} aria-label="From unit">
+                {uKeys.map(u => <option key={u} value={u}>{u}</option>)}
+              </select>
+              <span>→</span>
+              <select value={tKey} onChange={e => setUnitTo(e.target.value)} aria-label="To unit">
+                {uKeys.map(u => <option key={u} value={u}>{u}</option>)}
+              </select>
+            </div>
+            <div className="exp-uncert-actions">
+              <span>Range: <strong>{Number(cMin.toPrecision(4))}</strong> .. <strong>{Number(cMax.toPrecision(4))} {tKey}</strong></span>
+              <button type="button" className="exp-btn exp-btn-sm" onClick={downloadConverted}>
+                <Download size={12} /> CSV ({tKey})
+              </button>
+            </div>
+          </div>
+        )
+      })()}
+
+      {/* Uncertainty Propagation Telemetry Strip */}
+      {showUncert && uncertData && (
+        <div className="exp-uncert-strip">
+          <div className="exp-uncert-metrics">
+            <span className="exp-uncert-badge"><ShieldCheck size={13} /> Uncertainty (±{uncertData.pixel_sigma} px)</span>
+            <span>Mean ±Δ{axes[0]}: <strong>{Number(uncertData.mean_dx.toPrecision(3))}</strong> ({uncertData.rel_x_pct}%)</span>
+            <span>Mean ±Δ{axes[1]}: <strong>{Number(uncertData.mean_dy.toPrecision(3))}</strong> ({uncertData.rel_y_pct}%)</span>
+          </div>
+          <div className="exp-uncert-actions">
+            <label>
+              σ (px)
+              <input
+                type="range"
+                min="0.25"
+                max="3"
+                step="0.25"
+                value={pixelSigma}
+                onChange={e => setPixelSigma(Number(e.target.value))}
+              />
+              <em>{pixelSigma}</em>
+            </label>
+            <button type="button" className="exp-btn exp-btn-sm" onClick={downloadUncertCsv}>
+              <Download size={12} /> CSV (±Δx, ±Δy)
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Feature #3: External CSV Overlay Comparison Strip */}
       {extCsv && (
@@ -753,7 +1111,7 @@ function download(text, filename, type = 'text/plain;charset=utf-8') {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 
-function ExportPanel({ curves, systems, options, grid, children }) {
+function ExportPanel({ curves, systems, options, grid, project, image, children }) {
   const p = preferences()
   const [sampling, setSampling] = useState(p.sampling || 'original')
   const [interpolation, setInterpolation] = useState(p.interpolation || 'linear')
@@ -808,6 +1166,53 @@ function ExportPanel({ curves, systems, options, grid, children }) {
     } catch (e) { if (!controller.signal.aborted) setMessage(e.message) }
   }
 
+  async function downloadBundleOrXlsx(kind) {
+    if (!selected.length) return
+    setMessage('')
+    try {
+      const activeCurves = curves.filter(c => selected.includes(c.id))
+      const res = await post('export', {
+        systems, curves: activeCurves, ...options, format: 'json', sampling: 'original',
+        interpolation: 'linear', headers: true, combined: false,
+      })
+      const parsed = await res.json()
+      const byCurve = new Map()
+      for (const row of Array.isArray(parsed) ? parsed : []) {
+        const cname = row.curve || activeCurves[0]?.name || 'Curve'
+        if (!byCurve.has(cname)) byCurve.set(cname, [])
+        const xVal = row.x ?? row.X ?? row.r ?? Object.values(row)[0]
+        const yVal = row.y ?? row.Y ?? row.theta ?? Object.values(row)[1]
+        if (Number.isFinite(Number(xVal)) && Number.isFinite(Number(yVal))) {
+          byCurve.get(cname).push([Number(xVal), Number(yVal)])
+        }
+      }
+      const bundleCurves = Array.from(byCurve.entries()).map(([name, pts]) => ({ name, points: pts }))
+      if (!bundleCurves.length) throw new Error('No calibrated numeric points available.')
+      const firstSys = systems[activeCurves[0]?.system]
+      const endpoint = kind === 'xlsx' ? 'export-xlsx' : 'research-bundle'
+      const outRes = await post(endpoint, {
+        title: project?.record?.name || image?.filename?.replace(/\.[^.]+$/, '') || 'Flowing Graphia Study',
+        filename: image?.filename || 'plot.png',
+        curves: bundleCurves,
+        x_unit: firstSys?.xUnit || '',
+        y_unit: firstSys?.yUnit || '',
+      })
+      const blob = await outRes.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      const stem = (project?.record?.name || 'flowing_graphia').replace(/\s+/g, '_')
+      a.download = kind === 'xlsx' ? `${stem}.xlsx` : `${stem}_bundle.zip`
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+      setMessage(kind === 'xlsx'
+        ? 'Downloaded Excel (.xlsx) workbook with embedded XY chart.'
+        : 'Downloaded Reproducible Research Bundle (analysis.ipynb + data.csv + citation.bib).')
+    } catch (e) {
+      setMessage(e.message)
+    }
+  }
+
   return (
     <>
       <div className="exp-ribbon">
@@ -818,6 +1223,12 @@ function ExportPanel({ curves, systems, options, grid, children }) {
           </button>
           <button type="button" className="exp-btn" disabled={!selected.length} onClick={() => generate('copy')}>
             <Copy size={14} /> Copy
+          </button>
+          <button type="button" className="exp-btn" disabled={!selected.length} onClick={() => downloadBundleOrXlsx('xlsx')} title="Download Excel (.xlsx) with unit headers & embedded live XY chart">
+            <FileSpreadsheet size={14} /> Excel (.xlsx)
+          </button>
+          <button type="button" className="exp-btn" disabled={!selected.length} onClick={() => downloadBundleOrXlsx('bundle')} title="Download Jupyter Notebook (.ipynb) + CSV + BibTeX (.bib) ZIP bundle">
+            <Package size={14} /> Research Bundle (.zip)
           </button>
           <button type="button" className="exp-btn exp-btn-primary" disabled={!selected.length} onClick={() => generate('download')}>
             <Download size={14} /> Download {format.toUpperCase()}
@@ -969,6 +1380,7 @@ const defaultFit = { method: 'none', samples: 101, degree: 2 }
 
 const EXPLORER_MODES = [
   { id: 'data', label: 'Data & Statistics', Icon: BarChart3 },
+  { id: 'signal', label: 'Signal Lab', Icon: Waves },
   { id: 'discovery', label: 'Model Discovery', Icon: Sigma },
   { id: 'comparison', label: 'Curve Comparison', Icon: GitCompare },
 ]
@@ -1404,14 +1816,25 @@ export default function Explorer({ image, setImage, project, exporting }) {
           )
         })()
       ) : exporting ? (
-        <ExportPanel curves={drawing.curves} systems={systems} options={options} grid={page.grid}>
+        <ExportPanel curves={drawing.curves} systems={systems} options={options} grid={page.grid} project={project} image={image}>
           {orderControls}
         </ExportPanel>
       ) : (
         <>
           {/* Contextual Control Ribbon */}
           <div className="exp-ribbon">
-            {mode !== 'data' ? (
+            {mode === 'signal' ? (
+              <div className="exp-ribbon-fields">
+                <label className="exp-field">
+                  <span className="exp-curve-dot" style={{ background: curve.color }} />
+                  Curve
+                  <select value={drawing.active} disabled={busy} onChange={e => run('select', { index: Number(e.target.value) })}>
+                    {drawing.curves.map((c, i) => <option key={c.id} value={i}>{c.name}</option>)}
+                  </select>
+                </label>
+                <span className="exp-footnote" style={{ margin: 0 }}>FFT · Savitzky-Golay · Derivatives · Cumulative AUC · Baseline</span>
+              </div>
+            ) : mode !== 'data' ? (
               <div className="exp-science-controls">{science.controls}</div>
             ) : (
               <div className="exp-ribbon-fields">
@@ -1461,7 +1884,9 @@ export default function Explorer({ image, setImage, project, exporting }) {
             )}
           </div>
 
-          {mode !== 'data' ? (
+          {mode === 'signal' ? (
+            <SignalLabPanel result={result} curve={curve} system={system} axes={axes} />
+          ) : mode !== 'data' ? (
             science.results
           ) : (
             <>

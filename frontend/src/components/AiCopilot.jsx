@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowUp, Check, CheckCircle2, Copy, HelpCircle, Image as ImageIcon,
-  Maximize2, Minimize2, Paperclip, RotateCcw, Settings2, Trash2, Upload, Wand2, X,
+  Maximize2, Mic, MicOff, Minimize2, Paperclip, RotateCcw, Settings2, Trash2, Upload, Wand2, X,
 } from 'lucide-react'
 import { post, previewFile, request } from '../pages/Projects'
 import { emptyPage } from '../pages/Calibration'
@@ -581,6 +581,48 @@ export default function AiCopilot({ image, setImage, project }) {
   const fileInputRef = useRef(null)
   const scrollRef = useRef(null)
   const textRef = useRef(null)
+  const speechRef = useRef(null)
+  const [listening, setListening] = useState(false)
+
+  function toggleVoice() {
+    if (listening && speechRef.current) {
+      try { speechRef.current.stop() } catch {}
+      setListening(false)
+      return
+    }
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition
+    if (!SpeechRec) {
+      pushMsg({ role: 'assistant', text: 'Tarayıcınız yerleşik sesli komutu (Web Speech API) desteklemiyor. Chrome veya Edge üzerinden deneyebilirsiniz.' })
+      return
+    }
+    try {
+      const rec = new SpeechRec()
+      rec.lang = 'tr-TR'
+      rec.interimResults = true
+      rec.continuous = false
+      let finalTranscript = ''
+      rec.onstart = () => setListening(true)
+      rec.onresult = ev => {
+        let interim = ''
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          const t = ev.results[i][0].transcript
+          if (ev.results[i].isFinal) finalTranscript += t
+          else interim += t
+        }
+        setInput((finalTranscript + interim).trim())
+      }
+      rec.onerror = () => setListening(false)
+      rec.onend = () => {
+        setListening(false)
+        const cmd = finalTranscript.trim()
+        if (cmd) setTimeout(() => handleSend(cmd), 120)
+      }
+      speechRef.current = rec
+      rec.start()
+    } catch {
+      setListening(false)
+    }
+  }
 
   const summary = useMemo(() => summarizeActiveProject(image, project), [image, project?.record?.id])
 
@@ -1529,6 +1571,15 @@ export default function AiCopilot({ image, setImage, project }) {
               onClick={() => fileInputRef.current?.click()}
             >
               <Paperclip size={15} />
+            </button>
+            <button
+              type="button"
+              className={`fg-cp-attach fg-cp-mic${listening ? ' is-listening' : ''}`}
+              title={listening ? 'Dinlemeyi durdur' : 'Sesli komut ver (Konuşarak sayısallaştır)'}
+              aria-label={listening ? 'Stop voice input' : 'Start voice command'}
+              onClick={toggleVoice}
+            >
+              {listening ? <MicOff size={15} /> : <Mic size={15} />}
             </button>
             <textarea
               ref={textRef}
