@@ -538,11 +538,15 @@ h1, h2, p { overflow-wrap: anywhere; }
   color: var(--fg-ink);
 }
 :root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) .demo-menu {
-  background: var(--fg-glass);
+  background: var(--fg-surface);
   border-color: var(--fg-border-strong);
   box-shadow: var(--fg-shadow-lg);
 }
-:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) .demo-item:hover {
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) .demo-menu button.demo-item {
+  background: transparent;
+  color: var(--fg-ink);
+}
+:root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) .demo-menu button.demo-item:hover {
   background: var(--fg-surface-alt);
 }
 :root:is([data-theme="obsidian"], [data-theme="forest"], [data-theme="espresso"], [data-theme="amoled"]) .drop-hint code,
@@ -559,3 +563,48 @@ h1, h2, p { overflow-wrap: anywhere; }
   border-color: var(--fg-accent);
   color: var(--fg-ink);
 }
+
+/* Dashboard Rich Export Hub Dropdown */
+.export-hub-menu {
+  width: 300px;
+}
+.export-hub-picker {
+  padding: 6px 8px 8px;
+  border-bottom: 1px solid var(--fg-border, #e4e0f4);
+  margin-bottom: 4px;
+}
+.export-hub-picker label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.export-hub-picker span {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--fg-muted, #5c6070);
+}
+.export-hub-picker select {
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 9px;
+  border: 1px solid var(--fg-border, #d7d6e8);
+  background: var(--fg-surface-alt, #f4f5f8);
+  color: var(--fg-ink, #14161f);
+  font: 600 12.5px/1.2 "Segoe UI", system-ui, sans-serif;
+}
+.export-hub-sep {
+  height: 1px;
+  background: var(--fg-border, #e4e0f4);
+  margin: 4px 6px;
+}
+.export-hub-empty {
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--fg-muted, #5c6070);
+}
+.export-hub-empty > strong { color: var(--fg-ink, #14161f); }

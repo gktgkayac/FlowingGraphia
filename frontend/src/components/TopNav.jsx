@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowRight, Check, CornerDownLeft, FileBarChart2, FolderKanban,
-  Home, LineChart, Moon, Palette, ScanLine, Search, SlidersHorizontal, Sun, Wand2, X,
+  Home, LineChart, Moon, Palette, ScanLine, Search, SlidersHorizontal, Smartphone, Sun, Wand2, X,
 } from 'lucide-react'
 import './topnav.css'
 
@@ -128,6 +128,7 @@ export default function TopNav({ image, project }) {
     setTheme(id)
     document.documentElement.setAttribute('data-theme', id)
     try { localStorage.setItem(THEME_KEY, id) } catch {}
+    window.dispatchEvent(new CustomEvent('fg-theme-changed', { detail: id }))
     setMenuOpen(false)
   }
 
@@ -255,6 +256,16 @@ export default function TopNav({ image, project }) {
           </nav>
 
           <div className="fg-topnav-right" ref={menuRef}>
+            <button
+              type="button"
+              className="fg-cmd-trigger"
+              title="Open synced Mobile App preview window (390×844)"
+              aria-label="Open Mobile App preview"
+              onClick={() => window.open(window.location.href, 'flowing-graphia-mobile', 'width=396,height=844,resizable=yes,scrollbars=yes')}
+            >
+              <Smartphone size={13} aria-hidden="true" />
+              <span>Mobile</span>
+            </button>
             <button
               type="button"
               className="fg-cmd-trigger"

@@ -254,11 +254,14 @@ async def project_thumbnail(identifier: str):
 
 @router.post("/{identifier}/duplicate")
 async def duplicate_project(identifier: str):
+    from .sync import notify_project_event
     project = await checked(existing(identifier).read_bytes())
     base = project.name.strip()
     suffix = " copy"
     project.name = (base[: 120 - len(suffix)].rstrip() or "Project") + suffix
-    return write_project(project, uuid4().hex)
+    res = write_project(project, uuid4().hex)
+    notify_project_event("duplicated", res["id"], res["name"])
+    return res
 
 
 async def checked(raw):
@@ -271,6 +274,7 @@ async def checked(raw):
 
 @router.post("")
 async def save_project(request: Request, identifier: str | None = None):
+    from .sync import notify_project_event
     raw = bytearray()
     async for chunk in request.stream():
         if len(raw) + len(chunk) > MAX_PROJECT:
@@ -284,7 +288,9 @@ async def save_project(request: Request, identifier: str | None = None):
     project = await checked(raw)
     if identifier is not None:
         existing(identifier)
-    return write_project(project, identifier or uuid4().hex)
+    res = write_project(project, identifier or uuid4().hex)
+    notify_project_event("saved", res["id"], res["name"])
+    return res
 
 
 @router.get("/{identifier}/dig")
@@ -366,16 +372,21 @@ async def open_project(identifier: str, download: bool = False):
 
 @router.patch("/{identifier}")
 async def rename_project(identifier: str, data: Name):
+    from .sync import notify_project_event
     project = await checked(existing(identifier).read_bytes())
     if not data.name.strip():
         raise HTTPException(400, "Enter a project name.")
     project.name = data.name.strip()
-    return write_project(project, identifier)
+    res = write_project(project, identifier)
+    notify_project_event("renamed", res["id"], res["name"])
+    return res
 
 
 @router.delete("/{identifier}")
 def delete_project(identifier: str):
+    from .sync import notify_project_event
     existing(identifier).unlink()
+    notify_project_event("deleted", identifier)
     return {"deleted": True}
 
 class Replacement(BaseModel):

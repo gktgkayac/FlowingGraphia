@@ -19,6 +19,7 @@ from .processing import Settings
 from .cleaning import CleanRequest, clean_preview
 from .projects import router, decode_lock, MAX_PROJECT
 from .agent import router as agent_router
+from .sync import router as sync_router
 from .analysis import Analysis, AnalysisView, analyze
 from .exports import Export, export_text
 from .recommendations import analyze_preview
@@ -49,6 +50,7 @@ def workspace_layer(request: LayerRequest):
 
 app.include_router(router)
 app.include_router(agent_router)
+app.include_router(sync_router)
 
 
 def report_filename(title):

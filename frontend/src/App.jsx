@@ -3,9 +3,11 @@ import { Link, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import Projects, { previewFile, request, restorePage, useDocument, useProject } from './pages/Projects'
 import Preferences from './pages/Preferences'
 import { emptyPage } from './pages/Calibration'
-import { FolderOpen, ScanLine, ChartSpline, Wand, FileChartColumn, Settings2, Download, Upload, Sparkles, ChevronDown, RotateCcw } from 'lucide-react'
+import { FolderOpen, ScanLine, ChartSpline, Wand, FileChartColumn, Settings2, Download, Upload, Sparkles, ChevronDown, ChevronRight, RotateCcw } from 'lucide-react'
 import ReturnToDashboard from './components/ReturnToDashboard'
 import TopNav from './components/TopNav'
+import MobileNav from './components/MobileNav'
+import { pushSyncPatch, startRealtimeSync } from './syncClient'
 
 const Studio = lazy(() => import('./pages/Studio'))
 const Explorer = lazy(() => import('./pages/Explorer'))
@@ -14,12 +16,12 @@ const Reports = lazy(() => import('./pages/Reports'))
 const AiCopilot = lazy(() => import('./components/AiCopilot'))
 
 const sections = [
-  ['Digitization Studio','/studio','#ffe3d2', ScanLine],
-  ['Smart Method Selection','/smart','#ffdfeb', Wand],
-  ['Data Explorer','/data','#dcecff', ChartSpline],
-  ['Report Generator','/reports','#fff0c7', FileChartColumn],
-  ['Project Library','/projects','#d4f1e7', FolderOpen],
-  ['Settings','/settings','#e3e6f4', Settings2],
+  ['Digitization Studio','/studio','#ffe3d2', ScanLine, 'Calibrate axes & extract curves'],
+  ['Smart Method Selection','/smart','#ffdfeb', Wand, 'Auto-recommend extraction engine'],
+  ['Data Explorer','/data','#dcecff', ChartSpline, 'Tables, peaks, curve fits & exports'],
+  ['Report Generator','/reports','#fff0c7', FileChartColumn, 'A4 PDF & LaTeX publication reports'],
+  ['Project Library','/projects','#d4f1e7', FolderOpen, 'Saved .fgp, .dig & PDF batches'],
+  ['Settings','/settings','#e3e6f4', Settings2, 'Themes, studio defaults & shortcuts'],
 ]
 
 const fallbackDemos = [
@@ -563,10 +565,14 @@ function Dashboard({ image, setImage, project, onOpenCard, launching }) {
   const navigate = useNavigate()
   const dragDepth = useRef(0)
   const demoMenuRef = useRef(null)
+  const exportMenuRef = useRef(null)
   const [dragging, setDragging] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [demoOpen, setDemoOpen] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
+  const [exportProjects, setExportProjects] = useState([])
+  const [exportTargetId, setExportTargetId] = useState('')
   const [demos, setDemos] = useState(fallbackDemos)
   const [cardTints, setCardTints] = useState(loadCardTints)
   const [brandAccent, setBrandAccent] = useState(loadBrandAccent)
@@ -603,12 +609,16 @@ function Dashboard({ image, setImage, project, onOpenCard, launching }) {
   }, [])
 
   useEffect(() => {
-    if (!demoOpen) return
+    if (!demoOpen && !exportOpen) return
     function onOutside(e) {
-      if (demoMenuRef.current && !demoMenuRef.current.contains(e.target)) setDemoOpen(false)
+      if (demoOpen && demoMenuRef.current && !demoMenuRef.current.contains(e.target)) setDemoOpen(false)
+      if (exportOpen && exportMenuRef.current && !exportMenuRef.current.contains(e.target)) setExportOpen(false)
     }
     function onKey(e) {
-      if (e.key === 'Escape') setDemoOpen(false)
+      if (e.key === 'Escape') {
+        setDemoOpen(false)
+        setExportOpen(false)
+      }
     }
     window.addEventListener('pointerdown', onOutside)
     window.addEventListener('keydown', onKey)
@@ -616,7 +626,46 @@ function Dashboard({ image, setImage, project, onOpenCard, launching }) {
       window.removeEventListener('pointerdown', onOutside)
       window.removeEventListener('keydown', onKey)
     }
-  }, [demoOpen])
+  }, [demoOpen, exportOpen])
+
+  useEffect(() => {
+    if (!exportOpen) return
+    let cancelled = false
+    request('projects')
+      .then(res => res.json())
+      .then(items => {
+        if (cancelled || !Array.isArray(items)) return
+        setExportProjects(items)
+        setExportTargetId(prev => {
+          if (prev && items.some(p => p.id === prev)) return prev
+          if (project.record?.id && items.some(p => p.id === project.record.id)) return project.record.id
+          const withPts = items.find(p => (p.points || 0) > 0)
+          return withPts?.id || items[0]?.id || ''
+        })
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [exportOpen, project.record?.id])
+
+  function triggerDirectDownload(url) {
+    if (!exportTargetId) return
+    setExportOpen(false)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = ''
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+  }
+
+  async function openTargetInRoute(targetRoute) {
+    setExportOpen(false)
+    if (exportTargetId && project.record?.id !== exportTargetId) {
+      await project.open(exportTargetId, null, targetRoute)
+      return
+    }
+    navigate(targetRoute)
+  }
 
   function handleClick(e, path, color) {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
@@ -726,7 +775,7 @@ function Dashboard({ image, setImage, project, onOpenCard, launching }) {
     <div className={`utilities${launching ? ' is-fading' : ''}`}>
       <button
         type="button"
-        className="smart-link demo-trigger"
+        className="smart-link demo-trigger dash-reset-btn"
         disabled={!hasCustomColors}
         onClick={resetColors}
         title="Restore default card colors"
@@ -741,7 +790,7 @@ function Dashboard({ image, setImage, project, onOpenCard, launching }) {
           disabled={busy}
           aria-expanded={demoOpen}
           aria-haspopup="menu"
-          onClick={() => setDemoOpen(open => !open)}
+          onClick={() => { setDemoOpen(open => !open); setExportOpen(false) }}
         >
           <Sparkles size={15} aria-hidden="true" />
           <span>Try demo</span>
@@ -764,20 +813,111 @@ function Dashboard({ image, setImage, project, onOpenCard, launching }) {
           </div>
         )}
       </div>
-      <Link
-        className="smart-link"
-        to="/exports"
-        onClick={e => handleClick(e, '/exports', '#dcecff')}
-      >
-        <Download size={16}/>Export data
-      </Link>
+      <div className="demo-picker" ref={exportMenuRef}>
+        <button
+          type="button"
+          className="smart-link demo-trigger"
+          disabled={busy}
+          aria-expanded={exportOpen}
+          aria-haspopup="menu"
+          onClick={() => { setExportOpen(o => !o); setDemoOpen(false) }}
+        >
+          <Download size={15} aria-hidden="true" />
+          <span>Export data</span>
+          <ChevronDown size={14} aria-hidden="true" className={exportOpen ? 'is-rotated' : undefined} />
+        </button>
+        {exportOpen && (
+          <div className="demo-menu export-hub-menu" role="menu" aria-label="Quick export options">
+            {exportProjects.length > 0 ? (
+              <>
+                <div className="export-hub-picker">
+                  <label>
+                    <span>Source project</span>
+                    <select value={exportTargetId} onChange={e => setExportTargetId(e.target.value)}>
+                      {exportProjects.map(p => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} ({p.points || 0} pts)
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="demo-item"
+                  onClick={() => triggerDirectDownload(`/api/projects/${exportTargetId}/quick-export?fmt=csv`)}
+                >
+                  <strong>CSV Spreadsheet (.csv)</strong>
+                  <span>Calibrated X, Y columns ready for Excel &amp; Origin</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="demo-item"
+                  onClick={() => triggerDirectDownload(`/api/projects/${exportTargetId}/quick-export?fmt=json`)}
+                >
+                  <strong>JSON Dataset (.json)</strong>
+                  <span>Structured curves, colors &amp; calibration flags</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="demo-item"
+                  onClick={() => triggerDirectDownload(`/api/projects/${exportTargetId}/dig`)}
+                >
+                  <strong>Engauge Digitizer (.dig)</strong>
+                  <span>Compatible XML project archive</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="demo-item"
+                  onClick={() => triggerDirectDownload(`/api/projects/${exportTargetId}?download=true`)}
+                >
+                  <strong>Flowing Graphia Backup (.fgp)</strong>
+                  <span>Full lossless project with image &amp; curves</span>
+                </button>
+                <div className="export-hub-sep" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="demo-item"
+                  onClick={() => openTargetInRoute('/exports')}
+                >
+                  <strong>Advanced Export Studio →</strong>
+                  <span>TSV, TXT, Gnuplot, grid &amp; spline resampling</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="demo-item"
+                  onClick={() => openTargetInRoute('/reports')}
+                >
+                  <strong>A4 PDF &amp; LaTeX Report →</strong>
+                  <span>Editorial, Academic Monochrome &amp; Technical PDF</span>
+                </button>
+              </>
+            ) : (
+              <div className="export-hub-empty">
+                <strong>No saved projects yet</strong>
+                <span>Load a demo or import a graph to export data.</span>
+                <button type="button" className="demo-item" onClick={() => { setExportOpen(false); openDemo('complete-demo') }}>
+                  <strong>Load Complete Demo →</strong>
+                  <span>Start with ready-to-export sample curves</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </div>
     <div className={`welcome${launching ? ' is-fading' : ''}`}>
       <h1>Flowing <em style={{ color: brandAccent }}>Graphia</em></h1>
       <p>From curves to clarity.</p>
     </div>
     <nav className={launching ? 'is-launching' : undefined} aria-label="Workspace">
-      {sections.map(([title,path,color,Icon]) => {
+      {sections.map(([title,path,color,Icon,subtitle]) => {
         const tint = cardTints[path] || color
         return (
         <Link
@@ -795,8 +935,12 @@ function Dashboard({ image, setImage, project, onOpenCard, launching }) {
             </span>
           )}
           <span className="card-content">
-            <Icon className="symbol" aria-hidden="true"/>
-            <span>{title}</span>
+            <span className="mob-card-ico"><Icon className="symbol" aria-hidden="true"/></span>
+            <span className="mob-card-text">
+              <span>{title}</span>
+              <small className="mob-card-sub">{subtitle}</small>
+            </span>
+            <ChevronRight className="mob-card-chevron" size={16} aria-hidden="true" />
           </span>
         </Link>
         )
@@ -829,7 +973,9 @@ export default function App() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const [transition, setTransition] = useState(null)
+  const [syncStatus, setSyncStatus] = useState('synced')
   const timers = useRef([])
+  const syncedProjRef = useRef(null)
 
   function clearTimers() {
     timers.current.forEach(clearTimeout)
@@ -845,6 +991,71 @@ export default function App() {
       document.documentElement.setAttribute('data-reduce-motion', prefs.reduceMotion ? 'true' : 'false')
     } catch {}
   }, [])
+
+  // Real-time Desktop <-> Mobile bidirectional sync (theme, preferences, library CRUD, active Studio project)
+  useEffect(() => {
+    return startRealtimeSync({
+      onSyncStatus: setSyncStatus,
+      onProjectSync: remoteId => {
+        if (remoteId === null) {
+          if (image && !project.dirty) {
+            syncedProjRef.current = null
+            project.clear(true)
+          }
+          return
+        }
+        if (!remoteId || remoteId === syncedProjRef.current || remoteId === project.record?.id) return
+        if (project.dirty || project.busy) return
+        syncedProjRef.current = remoteId
+        project.open(remoteId, null, null, true)
+      },
+      onProjectEvent: ev => {
+        if (!ev) return
+        const pid = ev.project_id
+        if (ev.type === 'deleted') {
+          if (pid && project.record?.id === pid) {
+            syncedProjRef.current = null
+            project.clear(true)
+          }
+          return
+        }
+        if (ev.type === 'cleared') {
+          if (!project.dirty) {
+            syncedProjRef.current = null
+            project.clear(true)
+          }
+          return
+        }
+        if (ev.type === 'renamed') {
+          if (pid && project.record?.id === pid && ev.name) {
+            project.setRecord({ id: pid, name: ev.name })
+          }
+          return
+        }
+        if ((ev.type === 'saved' || ev.type === 'opened') && pid && !project.dirty && !project.busy) {
+          syncedProjRef.current = pid
+          project.open(pid, null, null, true)
+        }
+      },
+    })
+  }, [image, project.record?.id, project.dirty, project.busy])
+
+  // Broadcast active project changes to Python /api/sync/state
+  useEffect(() => {
+    const id = project.record?.id
+    if (!id || id === syncedProjRef.current) return
+    syncedProjRef.current = id
+    pushSyncPatch({ active_project_id: id })
+  }, [project.record?.id])
+
+  // Zero-loss Auto-Save for saved projects (persists edits to Python backend after 3.5s idle)
+  useEffect(() => {
+    if (!image || !project.record?.id || !project.dirty || project.busy) return
+    const t = setTimeout(() => {
+      project.save(false)
+    }, 3500)
+    return () => clearTimeout(t)
+  }, [image, project.record?.id, project.dirty, project.busy])
 
   useEffect(() => {
     project.setError('')
@@ -927,6 +1138,7 @@ export default function App() {
 
   return <>
     {isSubpage && <TopNav image={image} project={project} />}
+    <MobileNav image={image} setImage={setImage} project={project} syncStatus={syncStatus} />
     <div key={isSubpage ? route : 'home'} className={isSubpage ? 'page-enter app-with-topnav' : undefined}>
       <Suspense fallback={null}>{page}</Suspense>
     </div>

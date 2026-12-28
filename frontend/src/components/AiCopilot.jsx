@@ -1324,9 +1324,6 @@ export default function AiCopilot({ image, setImage, project }) {
               <span className="fg-cp-orb"><FluxLogo size={22} /></span>
               <div>
                 <strong>Graphia Flux</strong>
-                <span className="fg-cp-ctx">
-                  {pageName} · {activeEngineLabel}
-                </span>
               </div>
             </div>
             <div className="fg-cp-head-actions">

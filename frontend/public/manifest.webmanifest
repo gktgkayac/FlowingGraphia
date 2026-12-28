@@ -1,0 +1,18 @@
+{
+  "name": "Flowing Graphia",
+  "short_name": "Graphia",
+  "description": "Scientific graph digitization, model discovery, PDF publishing and Graphia Flux AI — Desktop & Mobile",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f6f7f9",
+  "theme_color": "#1a1f2c",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

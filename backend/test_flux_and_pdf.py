@@ -7,6 +7,7 @@ from PIL import Image, ImageDraw
 
 from backend.agent import AgentChatRequest, agent_chat, agent_status
 from backend.projects import _extract_pdf_figures_sync
+from backend.sync import SyncPatch, get_sync_state, update_sync_state
 
 
 class FluxAndPdfTests(unittest.TestCase):
@@ -46,6 +47,15 @@ class FluxAndPdfTests(unittest.TestCase):
     def test_extract_pdf_figures_rejects_corrupt_pdf(self):
         with self.assertRaises(ValueError):
             _extract_pdf_figures_sync(b"not-a-valid-pdf", "bad.pdf")
+
+    def test_sync_state_roundtrip(self):
+        before = get_sync_state()
+        updated = update_sync_state(SyncPatch(theme="obsidian", preferences={"tolerance": 52}, client_id="test-mob"))
+        self.assertEqual(updated["theme"], "obsidian")
+        self.assertEqual(updated["preferences"]["tolerance"], 52)
+        self.assertGreaterEqual(updated["version"], before.get("version", 0))
+        # Restore light theme so local workspace stays clean
+        update_sync_state(SyncPatch(theme=before.get("theme") or "light", client_id="test-reset"))
 
 
 if __name__ == "__main__":

@@ -37,6 +37,18 @@ The genuine [Engauge fixtures](https://github.com/akhuettel/engauge-digitizer/tr
 
 For four linear single-system fixtures, the [upstream Python reader](https://github.com/akhuettel/engauge-digitizer/blob/master/contrib/python/ParseDig.py) parsed generated XML and independently recovered calibrated coordinates for 156 points. The native GUI, image display and style fidelity were not verified. Output uses version 12 XML, one rendered PNG, three references and straight graph paths. The writer rejects disconnected curves, measurements, multiple pages or systems, unsupported axes, duplicate names and oversized output. Review the export warning and retain FGP.
 
+## Beyond Engauge Digitizer
+
+Capabilities added in Flowing Graphia that have no built-in equivalent in Engauge Digitizer:
+
+- **Graphia Flux Multimodal AI Assistant** (`backend/agent.py`, `AiCopilot.jsx`): `Ctrl+V` image analysis, natural-language plot synthesis, math/equation solver, academic caption & Python/MATLAB/LaTeX code generation, and live control over 25+ app settings and navigation.
+- **Native Mobile PWA & Real-Time Python Sync** (`backend/sync.py`, `MobileNav.jsx`, `mobile.css`, `syncClient.js`): Distinct mobile UI with horizontal-card home screen, floating 5-tab bar, categorized Day/Night themes, touch/touchpad two-finger pan & pinch-to-zoom, bidirectional Desktop ↔ Mobile CRUD synchronization (save, delete, clear, rename, duplicate), and 3.5 s zero-loss auto-save.
+- **Smart Method Selection** (`recommendations.py`, `Smart.jsx`): Automated extraction engine scoring and guided parameter tuning.
+- **Auto Peak / Valley & FWHM Finder + External CSV Overlay** (`Explorer.jsx`): Instant peak/valley detection with full-width at half-maximum and direct reference CSV comparison.
+- **Batch PDF Figure Extractor** (`projects.py`, `Projects.jsx`): Extracts figures from multi-page scientific PDFs into library projects in one step.
+- **Calibration 4th-Point Residual Check** (`Calibration.jsx`, `Studio.jsx`): Quantitative calibration accuracy verification against an independent known reference point.
+- **Dashboard Quick Export Hub & Publication A4 PDF Reports** (`App.jsx`, `reporting.py`, `Reports.jsx`): One-click `CSV`, `JSON`, `.dig`, and `.fgp` downloads from the home screen plus 13-section A4 PDF & LaTeX report generation.
+
 ## Validation scope
 
-29 backend tests passed across one suite run and one corrected sampling test. Vite production build passed. Edge exercised eight cards, return navigation, calibration, guides, measurement, manual and automatic capture, Smart Method Selection, both scientific tabs with plots, FGP save and reopen, CSV and a PDF download with all 13 sections enabled. A focused recheck verified numeric settings persistence and compatible replacement undo. The four Flowing Graphia contributions are described in [README.md](README.md).
+56 backend Python unit tests passed across the full `unittest discover -s backend -t .` suite (`backend/` is 100% Python). Vite production build passed with 0 errors and 0 warnings. End-to-end verification covered all 6 workspace modules, Dashboard Quick Export Hub (`CSV`, `JSON`, `.dig`, `.fgp`), Explorer exports (`CSV`, `TSV`, `TXT`, `JSON`, `Gnuplot`), A4 PDF report generation, live Settings → Studio reflection, Graphia Flux multimodal agent, and `390×844` Mobile PWA + real-time Desktop ↔ Mobile sync. See [README.md](README.md) for setup and architecture details.

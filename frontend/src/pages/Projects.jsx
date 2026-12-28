@@ -8,6 +8,7 @@ import {
   Search, Sparkles, Star, Tag, Trash2, Upload, X, ZoomIn, ZoomOut,
 } from 'lucide-react'
 import ReturnToDashboard from '../components/ReturnToDashboard'
+import { broadcastProjectEvent } from '../syncClient'
 import './management.css'
 import './projects.css'
 
@@ -147,11 +148,12 @@ export function useProject(image, setImage) {
     return !busy && (!dirty || window.confirm('Discard unsaved project changes?'))
   }
 
-  function clear() {
+  function clear(silent = false) {
     setRecord(null)
     setSaved(null)
     setImage(null)
     setError('')
+    if (!silent) broadcastProjectEvent('cleared', null)
   }
 
   async function save(asCopy = false) {
@@ -165,14 +167,16 @@ export function useProject(image, setImage) {
     try {
       const suffix = record && !asCopy ? '?identifier=' + record.id : ''
       const response = await post('projects' + suffix, await projectSnapshot(image, name))
-      setRecord(await response.json())
+      const savedRec = await response.json()
+      setRecord(savedRec)
       setSaved(image)
+      broadcastProjectEvent('saved', savedRec.id, { name: savedRec.name })
     } catch (e) { setError(e.message) }
     finally { setBusy(false) }
   }
 
-  async function open(id, file, destination = '/studio') {
-    if (!discard()) return
+  async function open(id, file, destination = '/studio', silent = false) {
+    if (!silent && !discard()) return
     setBusy(true)
     setError('')
     try {
@@ -190,6 +194,7 @@ export function useProject(image, setImage) {
       setImage(restored)
       setSaved(restored)
       setRecord({ id, name: data.name })
+      if (!silent) broadcastProjectEvent(file ? 'saved' : 'opened', id, { name: data.name })
       if (destination) navigate(destination)
     } catch (e) { setError(e.message) }
     finally { setBusy(false) }
@@ -479,7 +484,12 @@ export default function Projects({ project, image, setImage, opening }) {
     } catch (e) { setError(e.message) }
     finally { setLoading(false) }
   }
-  useEffect(() => { refresh() }, [])
+  useEffect(() => {
+    refresh()
+    const onSync = () => refresh()
+    window.addEventListener('fg-library-changed', onSync)
+    return () => window.removeEventListener('fg-library-changed', onSync)
+  }, [])
 
   // Measure sliding tab underline
   useLayoutEffect(() => {
@@ -734,6 +744,7 @@ export default function Projects({ project, image, setImage, opening }) {
         body: JSON.stringify({ name }),
       })
       if (item.id === record?.id) setRecord({ ...record, name })
+      broadcastProjectEvent('renamed', item.id, { name })
       await refresh()
       notify(`Renamed to “${name}”`)
     } catch (e) { setError(e.message) }
@@ -742,7 +753,8 @@ export default function Projects({ project, image, setImage, opening }) {
   async function duplicateItem(item) {
     setOpenMenuId(null)
     try {
-      await request('projects/' + item.id + '/duplicate', { method: 'POST' })
+      const res = await (await request('projects/' + item.id + '/duplicate', { method: 'POST' })).json()
+      broadcastProjectEvent('duplicated', res?.id || item.id, { name: res?.name })
       await refresh()
       notify(`Duplicated “${item.name}”`)
     } catch (e) { setError(e.message) }
@@ -779,25 +791,31 @@ export default function Projects({ project, image, setImage, opening }) {
     })
   }
 
-  // Soft-delete with 5-second Undo Toast
+  // Delete with instant sync across Studio + Mobile/Desktop + 5-second Undo Toast
   function scheduleDeleteOne(item) {
     setOpenMenuId(null)
     // Commit any previous pending delete immediately
     if (pendingDelete) {
       clearTimeout(deleteTimer.current)
-      request('projects/' + pendingDelete.id, { method: 'DELETE' }).catch(() => {})
+      const prevId = pendingDelete.id
+      request('projects/' + prevId, { method: 'DELETE' })
+        .then(() => broadcastProjectEvent('deleted', prevId))
+        .catch(() => {})
     }
     if (inspectId === item.id) setInspectId(null)
     setSelectedIds(prev => prev.filter(x => x !== item.id))
     setPendingDelete(item)
 
+    // Immediately sync deletion to Studio & paired Mobile/Desktop window
+    if (item.id === record?.id) {
+      project.clear(true)
+    }
+    broadcastProjectEvent('deleted', item.id)
+
     deleteTimer.current = setTimeout(async () => {
       try {
         await request('projects/' + item.id, { method: 'DELETE' })
-        if (item.id === record?.id) {
-          setRecord(null)
-          project.detach()
-        }
+        broadcastProjectEvent('deleted', item.id)
       } catch (e) { setError(e.message) }
       finally {
         setPendingDelete(cur => cur?.id === item.id ? null : cur)
@@ -809,6 +827,8 @@ export default function Projects({ project, image, setImage, opening }) {
       clearTimeout(deleteTimer.current)
       setPendingDelete(null)
       setToast(null)
+      broadcastProjectEvent('saved', item.id, { name: item.name })
+      refresh()
     })
   }
 
@@ -826,9 +846,9 @@ export default function Projects({ project, image, setImage, opening }) {
           for (const id of selectedIds) {
             await request('projects/' + id, { method: 'DELETE' })
             if (id === record?.id) {
-              setRecord(null)
-              project.detach()
+              project.clear(true)
             }
+            broadcastProjectEvent('deleted', id)
           }
           if (selectedIds.includes(inspectId)) setInspectId(null)
           setSelectedIds([])

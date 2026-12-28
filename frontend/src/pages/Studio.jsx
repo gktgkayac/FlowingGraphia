@@ -121,13 +121,27 @@ function Viewport({
   const [lastColor, setLastColor] = useState(null)
   const [checkMode, setCheckMode] = useState(false)
   const [checkPoint, setCheckPoint] = useState(null)
+  const [, setPrefTick] = useState(0)
   const pixelBuf = useRef(null)
+
+  // Live-react to Settings changes (canvasSurface, zoomStep, checkerColor, snapTolerance, etc.)
+  useEffect(() => {
+    const bump = () => setPrefTick(t => t + 1)
+    window.addEventListener('fg-prefs-changed', bump)
+    window.addEventListener('fg-preferences-changed', bump)
+    return () => {
+      window.removeEventListener('fg-prefs-changed', bump)
+      window.removeEventListener('fg-preferences-changed', bump)
+    }
+  }, [])
 
   function edit(changes) {
     save({ systems: page.systems.map((s, i) => i === page.active ? { ...s, ...changes } : s) }, moving?.group)
   }
   const area = useRef(null)
   const drag = useRef(null)
+  const touchPts = useRef(new Map())
+  const pinchDist = useRef(null)
   const [view, setView] = useState({ x: 0, y: 0, scale: 1 })
   const [cursor, setCursor] = useState(null)
 
@@ -189,8 +203,25 @@ function Viewport({
       event.preventDefault()
       if (manual.gesture.current || auto.drag.current || workspace.drag.current) return
       const rect = node.getBoundingClientRect()
+      const cx = event.clientX - rect.left
+      const cy = event.clientY - rect.top
+      // Touchpad two-finger pinch-to-zoom (ctrlKey === true)
+      if (event.ctrlKey) {
+        const smoothFactor = Math.exp(-event.deltaY * 0.01)
+        zoom(smoothFactor, cx, cy)
+        return
+      }
+      // Touchpad two-finger pan (horizontal delta or smooth sub-wheel pixel deltas on mobile/touchpad)
+      const isTouchpadPan =
+        Math.abs(event.deltaX) > 0 ||
+        (event.deltaMode === 0 && Math.abs(event.deltaY) < 48 && window.innerWidth <= 860)
+      if (isTouchpadPan) {
+        setView(old => ({ ...old, x: old.x - event.deltaX, y: old.y - event.deltaY }))
+        return
+      }
+      // Standard mouse wheel zoom
       const factor = preferences().zoomStep || 1.2
-      zoom(event.deltaY < 0 ? factor : 1 / factor, event.clientX - rect.left, event.clientY - rect.top)
+      zoom(event.deltaY < 0 ? factor : 1 / factor, cx, cy)
     }
     node.addEventListener('wheel', wheel, { passive: false })
     return () => node.removeEventListener('wheel', wheel)
@@ -198,6 +229,22 @@ function Viewport({
 
   function move(event) {
     if (!image) return
+    // Two-finger touch Pinch-to-Zoom for mobile
+    if (event.pointerType === 'touch' && touchPts.current.has(event.pointerId)) {
+      touchPts.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
+      if (touchPts.current.size === 2) {
+        const [a, b] = Array.from(touchPts.current.values())
+        const dist = Math.hypot(b.x - a.x, b.y - a.y)
+        if (pinchDist.current && dist > 8) {
+          const rect = area.current.getBoundingClientRect()
+          const midX = (a.x + b.x) / 2 - rect.left
+          const midY = (a.y + b.y) / 2 - rect.top
+          zoom(dist / pinchDist.current, midX, midY)
+        }
+        pinchDist.current = dist
+        return
+      }
+    }
     if (ruler?.active) {
       const [sx, sy] = sourcePosition(event)
       setRuler(r => r ? { ...r, x2: sx, y2: sy } : null)
@@ -453,7 +500,17 @@ function Viewport({
           className={`surface surface-${preferences().canvasSurface || 'grid'}${calibrating || digitizing || auto.action || workspace.capture || workspace.tool ? ' placing' : ''}`}
           ref={area}
           onPointerDown={e => {
-            if (!image || loading || e.button !== 0 || !e.isPrimary) return
+            if (!image || loading) return
+            if (e.pointerType === 'touch') {
+              touchPts.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+              if (touchPts.current.size === 2) {
+                const [a, b] = Array.from(touchPts.current.values())
+                pinchDist.current = Math.hypot(b.x - a.x, b.y - a.y)
+                drag.current = null
+                return
+              }
+            }
+            if (e.button !== 0 || !e.isPrimary) return
             e.currentTarget.setPointerCapture(e.pointerId)
             // Alt + Drag = Instant Laser Measure Ruler
             if (e.altKey) {
@@ -521,6 +578,8 @@ function Viewport({
             drag.current = { x: e.clientX, y: e.clientY }
           }}
           onPointerUp={e => {
+            touchPts.current.delete(e.pointerId)
+            if (touchPts.current.size < 2) pinchDist.current = null
             if (ruler?.active) {
               setRuler(r => r ? { ...r, active: false } : null)
               return
@@ -751,7 +810,13 @@ export default function Studio({ image, setImage, project }) {
   useEffect(() => {
     if (state?.tool) setTool(state.tool)
   }, [state?.tool])
-  const [zen, setZen] = useState(false)
+  const [zen, setZen] = useState(() => typeof window !== 'undefined' && window.innerWidth <= 860)
+  const selectTool = nextTool => {
+    setTool(nextTool)
+    if (typeof window !== 'undefined' && window.innerWidth <= 860 && nextTool !== 'pan') {
+      setZen(false)
+    }
+  }
   const [preserve, setPreserve] = useState(false)
   const [allProjects, setAllProjects] = useState([])
   const [copiedNote, setCopiedNote] = useState('')
@@ -787,10 +852,15 @@ export default function Studio({ image, setImage, project }) {
   }
 
   useEffect(() => {
-    request('projects')
-      .then(r => r.json())
-      .then(list => { if (Array.isArray(list)) setAllProjects(list) })
-      .catch(() => {})
+    const loadProjects = () => {
+      request('projects')
+        .then(r => r.json())
+        .then(list => { if (Array.isArray(list)) setAllProjects(list) })
+        .catch(() => {})
+    }
+    loadProjects()
+    window.addEventListener('fg-library-changed', loadProjects)
+    return () => window.removeEventListener('fg-library-changed', loadProjects)
   }, [image?.url, project.record?.id])
 
   async function open(file, number = 1, switching = false) {
@@ -979,7 +1049,7 @@ export default function Studio({ image, setImage, project }) {
                 type="button"
                 disabled={t.disabled}
                 className={`stu-rail-btn ${t.tone}${t.active ? ' mode' : ''}`}
-                onClick={() => setTool(t.id)}
+                onClick={() => selectTool(t.id)}
                 aria-label={`${t.label} (${t.key})`}
                 data-tip={`${t.label} (${t.key})`}
               >

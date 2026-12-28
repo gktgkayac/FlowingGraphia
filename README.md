@@ -4,9 +4,14 @@ Flowing Graphia is a locally hosted scientific web application for recovering ca
 
 ## Features
 
-- Calibrate scanned plots and PDFs, clean noisy images and trace curves manually or automatically.
-- Inspect measurements, compare curves, fit models and export numerical data or PDF reports.
-- Save editable FGP projects and automate repetitive tasks through the command line.
+- **Digitization Studio (Spatial CAD Instrument):** Calibrate scanned plots and PDFs (Cartesian, logarithmic, polar, date/time, DMS, scale bar), verify accuracy with a 4th-point calibration residual check, clean noisy images, and trace curves manually or automatically with a 60 fps RGB/HEX eyedropper, precision crosshair loupe, and quick ruler.
+- **Smart Method Selection:** Automatically scores image features and recommends the best extraction engine with live preview and one-click apply.
+- **Data Explorer & Scientific Analysis:** Inspect calibrated tables, auto-detect **Peaks, Valleys & FWHM**, overlay external reference **CSV** files, compare curves, discover mathematical models (linear, quadratic, cubic, exponential, logarithmic, power, sinusoidal), and export in `CSV`, `TSV`, `TXT`, `JSON`, `Gnuplot`, `Engauge .dig`, or `Flowing Graphia .fgp`.
+- **Dashboard Quick Export Hub & A4 Report Generator:** Export any saved project directly from the dashboard in `CSV`, `JSON`, `.dig`, or `.fgp`, or generate publication-ready A4 PDF & LaTeX reports across 13 configurable sections.
+- **Batch PDF Figure Extractor & Project Library:** Extract all plots from multi-page scientific PDFs into ready-to-digitize projects, with search, tags, pinning, side-by-side comparison, and `.fgp` / `.dig` management.
+- **Graphia Flux AI Assistant:** Floating multimodal AI agent (`Ctrl+V` image paste, natural-language plot synthesis, equation/math solver, academic caption/code writer, and live control over 25+ app settings and navigation) powered by Gemini API (`.env`), local Ollama, or the built-in zero-key Python local engine.
+- **Native Mobile PWA & Real-Time Python Sync:** Installable Progressive Web App with a dedicated mobile interface (horizontal-card home screen, floating 5-tab bar, categorized **Day / Night** theme sheet, touch/touchpad two-finger pan & pinch-to-zoom) backed by a 100% Python real-time Desktop ↔ Mobile sync engine (`backend/sync.py`) with 3.5 s zero-loss auto-save.
+- **Command-Line Automation:** Save editable `.fgp` projects and automate repetitive digitization and export pipelines through `backend.cli`.
 
 ## Technology stack
 
@@ -88,14 +93,25 @@ Inspect axis candidates first. Supply xmin xmax ymin ymax or use --calibration w
 
 | Location | Responsibility |
 |---|---|
-| backend/main.py, projects.py, dig.py, cli.py | Local API, validated library, XML interchange, batch commands |
-| images.py, processing.py, extraction.py, recommendations.py | Pillow and PyMuPDF decoding, OpenCV masks, extraction and method scoring |
-| calibration.py, coordinates.py, workspace.py, digitization.py | Coordinate transforms, guides, measurements, axis detection and point edits |
-| analysis.py, science.py, model_fitting.py, curve_comparison.py, exports.py | NumPy and SciPy calculations, study fingerprints and numerical output |
-| reporting.py, report_style.py | Matplotlib figures and ReportLab PDF layout |
-| frontend/src/App.jsx and pages | Navigation, document history, interactive overlays, controls and previews |
+| `backend/main.py`, `projects.py`, `dig.py`, `cli.py` | Local FastAPI service, validated `.fgp` library, batch PDF figure extraction, XML `.dig` interchange, CLI |
+| `backend/agent.py`, `backend/sync.py` | Graphia Flux multimodal AI engine (Gemini / Ollama / local) and real-time Desktop ↔ Mobile state sync |
+| `backend/images.py`, `processing.py`, `extraction.py`, `recommendations.py` | Pillow and PyMuPDF decoding, OpenCV masks, automatic extraction and Smart Method scoring |
+| `backend/calibration.py`, `coordinates.py`, `workspace.py`, `digitization.py` | Coordinate transforms, 4th-point residual checks, guides, measurements, axis detection and point edits |
+| `backend/analysis.py`, `science.py`, `model_fitting.py`, `curve_comparison.py`, `exports.py` | NumPy and SciPy calculations, peak/valley & FWHM analysis, model discovery and multi-format export |
+| `backend/reporting.py`, `report_style.py` | Matplotlib figures and ReportLab A4 PDF layout |
+| `frontend/src/App.jsx`, `syncClient.js`, `mobile.css` | Routing, Dashboard Quick Export Hub, real-time sync client, PWA & responsive mobile design system |
+| `frontend/src/components/` (`TopNav.jsx`, `MobileNav.jsx`, `AiCopilot.jsx`) | Desktop navigation + 1-click Mobile preview, Mobile top/bottom bars + Day/Night themes, Graphia Flux UI |
+| `frontend/src/pages/` (`Studio.jsx`, `Smart.jsx`, `Explorer.jsx`, `Reports.jsx`, `Projects.jsx`, `Preferences.jsx`) | Interactive CAD Studio, Smart Method, Data Explorer, Report Generator, Project Library and Settings |
 
-Run `.\.venv\Scripts\python.exe -m unittest discover -s backend -t .` and `npm.cmd --prefix frontend run build` for checks.
+### Optional: Graphia Flux Gemini API setup
+
+Graphia Flux works out of the box with the built-in Python local engine and local Ollama. To enable free-form multimodal Gemini reasoning, create a local `.env` file in the repository root (already gitignored):
+
+```env
+GEMINI_API_KEY=your_api_key_here
+```
+
+Run `.\.venv\Scripts\python.exe -m unittest discover -s backend -t .` (`56` backend tests) and `npm.cmd --prefix frontend run build` for verification.
 
 ## Privacy and licensing
 
